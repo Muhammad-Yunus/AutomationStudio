@@ -1,21 +1,23 @@
 import * as THREE from 'three';
 import type { FactoryPlantExtension, FactoryPlantInstance, FactoryIoTagSpec } from './factoryTypes.ts';
+import {
+  deriveIoTagsFromCustomScene,
+  type CustomFactorySceneSpec,
+  type CustomStationSpec,
+  type FactoryGraphNode,
+  type FactoryNodeColor,
+} from './factoryKnowledgeGraph.ts';
 
-export interface CustomStationSpec {
-  type: 'dosing_tank' | 'fill_head' | 'reject_pusher' | 'vision_camera' | 'stamping_press';
-  xOffset: number;
-  label?: string;
-}
+export type { CustomFactorySceneSpec, CustomStationSpec };
 
-export interface CustomFactorySceneSpec {
-  id: string;
-  name: string;
-  title: string;
-  description: string;
-  workpieceType: 'tote' | 'bottle' | 'crate';
-  conveyorLength?: number;
-  stations: CustomStationSpec[];
-}
+const COLOR_HEX_MAP: Record<FactoryNodeColor, { base: number; emissive: number }> = {
+  green: { base: 0x16a34a, emissive: 0x22c55e },
+  red: { base: 0xdc2626, emissive: 0xef4444 },
+  amber: { base: 0xd97706, emissive: 0xf59e0b },
+  blue: { base: 0x0284c7, emissive: 0x38bdf8 },
+  white: { base: 0xe2e8f0, emissive: 0xf8fafc },
+  slate: { base: 0x475569, emissive: 0x94a3b8 },
+};
 
 function createBeltTex(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -38,26 +40,509 @@ function createBeltTex(): THREE.CanvasTexture {
   return tex;
 }
 
+function createNameplateTexture(address: string, label: string, accentHex: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 96;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, 256, 96);
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, 248, 88);
+
+  ctx.fillStyle = accentHex;
+  ctx.font = 'bold 26px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(address.slice(0, 8), 128, 38);
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '600 20px sans-serif';
+  ctx.fillText(label.slice(0, 18), 128, 72);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createBrushedPanelTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#dce4ee';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 2) {
+    ctx.fillStyle = y % 4 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(148,163,184,0.14)';
+    ctx.fillRect(0, y, 256, 1);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function markInteractiveSubtree(root: THREE.Object3D, address: string, mode: 'momentary_no' | 'momentary_nc' | 'toggle', label: string) {
+  root.traverse((obj) => {
+    obj.userData.interactivePlcAddress = address;
+    obj.userData.interactiveMode = mode;
+    obj.userData.interactiveLabel = label;
+  });
+}
+
+function buildDiscretePanelScene(
+  scene: THREE.Scene,
+  spec: CustomFactorySceneSpec,
+  ioTags: FactoryIoTagSpec[]
+): FactoryPlantInstance {
+  const group = new THREE.Group();
+  const disposables: { dispose: () => void }[] = [];
+
+  const nodes = spec.knowledgeGraph?.nodes || [];
+  const inputNodes = nodes.filter((n) =>
+    ['pushbutton_no', 'pushbutton_nc', 'selector_switch', 'estop_mushroom'].includes(n.componentType)
+  );
+  const outputNodes = nodes.filter((n) =>
+    ['pilot_lamp', 'stack_light', 'buzzer_alarm', 'relay_contactor'].includes(n.componentType)
+  );
+  const motorNodes = nodes.filter((n) => n.componentType === 'motor_3phase');
+
+  const maxRowCount = Math.max(inputNodes.length, outputNodes.length, 2);
+  const panelWidth = THREE.MathUtils.clamp(maxRowCount * 0.72 + 0.85, 2.2, 5.2);
+
+  // Clean Workshop Floor + Grid
+  const floorGeo = new THREE.PlaneGeometry(28, 20);
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.9, metalness: 0.02 });
+  const floor = new THREE.Mesh(floorGeo, floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  group.add(floor);
+  group.add(new THREE.GridHelper(24, 24, 0xcbd5e1, 0xe2e8f0));
+  disposables.push(floorGeo, floorMat);
+
+  // Common industrial PBR materials
+  const steelFrameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.44, metalness: 0.68 });
+  const darkHousingMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.58 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.2, metalness: 0.92 });
+  const brushedTex = createBrushedPanelTexture();
+  const faceplateMat = new THREE.MeshStandardMaterial({ map: brushedTex, roughness: 0.35, metalness: 0.52 });
+  const safetyYellowMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.42, metalness: 0.16 });
+  const motorBlueMat = new THREE.MeshStandardMaterial({ color: 0x0265b8, roughness: 0.36, metalness: 0.56 });
+  disposables.push(steelFrameMat, darkHousingMat, chromeMat, brushedTex, faceplateMat, safetyYellowMat, motorBlueMat);
+
+  // Yellow safety floor boundary around the control console
+  const lineH = new THREE.BoxGeometry(panelWidth + 1.4, 0.015, 0.06);
+  const lineV = new THREE.BoxGeometry(0.06, 0.015, 2.5);
+  [-1.25, 1.25].forEach((z) => {
+    const m = new THREE.Mesh(lineH, safetyYellowMat);
+    m.position.set(0, 0.015, z);
+    group.add(m);
+  });
+  [-(panelWidth / 2 + 0.7), panelWidth / 2 + 0.7].forEach((x) => {
+    const m = new THREE.Mesh(lineV, safetyYellowMat);
+    m.position.set(x, 0.015, 0);
+    group.add(m);
+  });
+  disposables.push(lineH, lineV);
+
+  // Console Pedestal + Angled Operator Enclosure (Composite Group)
+  const consoleGroup = new THREE.Group();
+  const basePlate = new THREE.Mesh(new THREE.BoxGeometry(panelWidth + 0.2, 0.06, 1.1), darkHousingMat);
+  basePlate.position.set(0, 0.03, 0);
+  basePlate.receiveShadow = true;
+  basePlate.castShadow = true;
+
+  const colW = Math.max(0.75, panelWidth * 0.55);
+  const column = new THREE.Mesh(new THREE.BoxGeometry(colW, 0.88, 0.46), steelFrameMat);
+  column.position.set(0, 0.47, -0.05);
+  column.castShadow = true;
+
+  const enclosureBox = new THREE.Group();
+  enclosureBox.position.set(0, 0.98, 0.02);
+  enclosureBox.rotation.x = 0.28; // Ergonomic operator tilt toward camera
+
+  const shell = new THREE.Mesh(new THREE.BoxGeometry(panelWidth, 0.22, 1.28), darkHousingMat);
+  shell.castShadow = true;
+  shell.receiveShadow = true;
+
+  const faceplate = new THREE.Mesh(new THREE.BoxGeometry(panelWidth - 0.1, 0.03, 1.18), faceplateMat);
+  faceplate.position.set(0, 0.115, 0);
+  faceplate.receiveShadow = true;
+
+  const headerTex = createNameplateTexture('FX5U', spec.name.slice(0, 18), '#38bdf8');
+  const headerMat = new THREE.MeshStandardMaterial({ map: headerTex, roughness: 0.4 });
+  const headerBar = new THREE.Mesh(new THREE.BoxGeometry(Math.min(panelWidth - 0.3, 1.7), 0.015, 0.16), headerMat);
+  headerBar.position.set(0, 0.132, -0.47);
+  disposables.push(headerTex, headerMat);
+
+  enclosureBox.add(shell, faceplate, headerBar);
+  consoleGroup.add(basePlate, column, enclosureBox);
+  group.add(consoleGroup);
+
+  // Runtime animators for dynamic Graph nodes
+  interface AnimatedInput {
+    node: FactoryGraphNode;
+    plungerMesh?: THREE.Object3D;
+    baseY: number;
+    selectorKnob?: THREE.Object3D;
+    haloMat?: THREE.MeshStandardMaterial;
+    haloBaseColor: number;
+    depressTravel: number;
+    pressAmount: number;
+  }
+
+  interface AnimatedOutput {
+    node: FactoryGraphNode;
+    lensMat: THREE.MeshStandardMaterial;
+    coreMat?: THREE.MeshBasicMaterial;
+    emissiveHex: number;
+    isBuzzer?: boolean;
+    flagMesh?: THREE.Object3D;
+  }
+
+  const animatedInputs: AnimatedInput[] = [];
+  const animatedOutputs: AnimatedOutput[] = [];
+  const motorRotors: THREE.Object3D[] = [];
+
+  // Place Operator Input Devices along the front row (z = +0.26)
+  const layoutSpacing = (count: number) => {
+    if (count <= 1) return [0];
+    const span = Math.min(panelWidth - 0.7, (count - 1) * 0.68);
+    return Array.from({ length: count }, (_, i) => -span / 2 + (i / (count - 1)) * span);
+  };
+
+  const inXs = layoutSpacing(inputNodes.length);
+  inputNodes.forEach((node, idx) => {
+    const x = node.xOffset !== undefined ? THREE.MathUtils.clamp(node.xOffset, -panelWidth / 2 + 0.3, panelWidth / 2 - 0.3) : inXs[idx];
+    const z = node.zOffset !== undefined ? THREE.MathUtils.clamp(node.zOffset, -0.35, 0.38) : 0.26;
+    const palette = COLOR_HEX_MAP[node.color || 'green'];
+
+    const devGroup = new THREE.Group();
+    devGroup.position.set(x, 0.132, z);
+
+    // Engraved Nameplate directly below input device
+    const npTex = createNameplateTexture(node.plcAddress, node.label, node.normallyClosed ? '#f87171' : '#38bdf8');
+    const npMat = new THREE.MeshStandardMaterial({ map: npTex, roughness: 0.45 });
+    const nameplate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.01, 0.15), npMat);
+    nameplate.position.set(0, 0.005, 0.21);
+    devGroup.add(nameplate);
+    disposables.push(npTex, npMat);
+
+    if (node.componentType === 'selector_switch') {
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.125, 0.03, 20), chromeMat);
+      collar.position.y = 0.015;
+      const knobGroup = new THREE.Group();
+      knobGroup.position.y = 0.05;
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.045, 16), darkHousingMat);
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.055, 0.17), chromeMat);
+      wing.position.y = 0.025;
+      const tipMat = new THREE.MeshStandardMaterial({ color: palette.base, emissive: palette.emissive, emissiveIntensity: 0.25 });
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.015, 0.06), tipMat);
+      tip.position.set(0, 0.055, 0.05);
+      knobGroup.add(hub, wing, tip);
+      devGroup.add(collar, knobGroup);
+      disposables.push(tipMat);
+
+      markInteractiveSubtree(devGroup, node.plcAddress, 'toggle', node.label);
+      animatedInputs.push({
+        node,
+        selectorKnob: knobGroup,
+        baseY: 0.05,
+        haloMat: tipMat,
+        haloBaseColor: palette.emissive,
+        depressTravel: 0,
+        pressAmount: 0,
+      });
+    } else if (node.componentType === 'estop_mushroom') {
+      const yellowBase = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.155, 0.02, 24), safetyYellowMat);
+      yellowBase.position.y = 0.01;
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.08, 16), chromeMat);
+      stem.position.y = 0.05;
+      const capMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0xef4444, emissiveIntensity: 0.18, roughness: 0.35 });
+      const mushroom = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), capMat);
+      mushroom.position.y = 0.085;
+      mushroom.scale.set(1, 0.65, 1);
+      devGroup.add(yellowBase, stem, mushroom);
+      disposables.push(capMat);
+
+      markInteractiveSubtree(devGroup, node.plcAddress, 'toggle', node.label);
+      animatedInputs.push({
+        node,
+        plungerMesh: mushroom,
+        baseY: 0.085,
+        haloMat: capMat,
+        haloBaseColor: 0xef4444,
+        depressTravel: 0.04,
+        pressAmount: 0,
+      });
+    } else {
+      // Pushbutton NO / NC (Shrouded bezel + plunger + illuminated halo collar)
+      const shroud = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.128, 0.036, 24), chromeMat);
+      shroud.position.y = 0.018;
+      const haloMat = new THREE.MeshStandardMaterial({
+        color: palette.base,
+        emissive: palette.emissive,
+        emissiveIntensity: 0.25,
+        roughness: 0.28,
+      });
+      const haloRing = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.012, 10, 24), haloMat);
+      haloRing.rotation.x = Math.PI / 2;
+      haloRing.position.y = 0.036;
+
+      const plungerMat = new THREE.MeshStandardMaterial({
+        color: palette.base,
+        emissive: palette.emissive,
+        emissiveIntensity: 0.18,
+        roughness: 0.3,
+        metalness: 0.1,
+      });
+      const plunger = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.086, 0.055, 22), plungerMat);
+      plunger.position.y = 0.045;
+      plunger.castShadow = true;
+
+      devGroup.add(shroud, haloRing, plunger);
+      disposables.push(haloMat, plungerMat);
+
+      markInteractiveSubtree(
+        devGroup,
+        node.plcAddress,
+        node.normallyClosed || node.componentType === 'pushbutton_nc' ? 'momentary_nc' : 'momentary_no',
+        node.label
+      );
+      animatedInputs.push({
+        node,
+        plungerMesh: plunger,
+        baseY: 0.045,
+        haloMat,
+        haloBaseColor: palette.emissive,
+        depressTravel: 0.024,
+        pressAmount: 0,
+      });
+    }
+
+    enclosureBox.add(devGroup);
+  });
+
+  // Place Output Indicators (Pilot Lamps, Stack Lights, Buzzers, Contactors) along the rear row (z = -0.18)
+  const outXs = layoutSpacing(outputNodes.length);
+  outputNodes.forEach((node, idx) => {
+    const x = node.xOffset !== undefined ? THREE.MathUtils.clamp(node.xOffset, -panelWidth / 2 + 0.3, panelWidth / 2 - 0.3) : outXs[idx];
+    const z = node.zOffset !== undefined ? THREE.MathUtils.clamp(node.zOffset, -0.35, 0.3) : -0.18;
+    const palette = COLOR_HEX_MAP[node.color || 'green'];
+
+    const devGroup = new THREE.Group();
+    devGroup.position.set(x, 0.132, z);
+
+    const npTex = createNameplateTexture(node.plcAddress, node.label, '#22c55e');
+    const npMat = new THREE.MeshStandardMaterial({ map: npTex, roughness: 0.45 });
+    const nameplate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.01, 0.15), npMat);
+    nameplate.position.set(0, 0.005, 0.2);
+    devGroup.add(nameplate);
+    disposables.push(npTex, npMat);
+
+    if (node.componentType === 'stack_light') {
+      const baseMount = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.08, 0.04, 16), darkHousingMat);
+      baseMount.position.y = 0.02;
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.32, 14), chromeMat);
+      stem.position.y = 0.18;
+      const lensMat = new THREE.MeshStandardMaterial({
+        color: palette.base,
+        emissive: 0x000000,
+        emissiveIntensity: 0,
+        roughness: 0.2,
+        transparent: true,
+        opacity: 0.92,
+      });
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.18, 20), lensMat);
+      lens.position.y = 0.42;
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.03, 20), darkHousingMat);
+      cap.position.y = 0.52;
+      devGroup.add(baseMount, stem, lens, cap);
+      disposables.push(lensMat);
+      animatedOutputs.push({ node, lensMat, emissiveHex: palette.emissive });
+    } else if (node.componentType === 'relay_contactor') {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.2, 0.26), darkHousingMat);
+      body.position.y = 0.1;
+      const flag = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, 0.08), safetyYellowMat);
+      flag.position.set(0, 0.21, 0);
+      const lensMat = new THREE.MeshStandardMaterial({
+        color: palette.base,
+        emissive: 0x000000,
+        emissiveIntensity: 0,
+        roughness: 0.25,
+      });
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.04), lensMat);
+      led.position.set(0.06, 0.205, 0.08);
+      devGroup.add(body, flag, led);
+      disposables.push(lensMat);
+      animatedOutputs.push({ node, lensMat, emissiveHex: palette.emissive, flagMesh: flag });
+    } else {
+      // Pilot Lamp / Buzzer Alarm (Chrome bezel + Fresnel collar + glowing translucent dome + inner core)
+      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.13, 0.042, 24), chromeMat);
+      bezel.position.y = 0.021;
+
+      const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.012, 10, 24), darkHousingMat);
+      innerRing.rotation.x = Math.PI / 2;
+      innerRing.position.y = 0.044;
+
+      const lensMat = new THREE.MeshStandardMaterial({
+        color: palette.base,
+        emissive: 0x000000,
+        emissiveIntensity: 0,
+        roughness: 0.18,
+        metalness: 0.05,
+        transparent: true,
+        opacity: 0.9,
+      });
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.094, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.58), lensMat);
+      dome.position.y = 0.04;
+      dome.scale.set(1, 0.9, 1);
+
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.045, 14, 12), coreMat);
+      core.position.y = 0.062;
+
+      devGroup.add(bezel, innerRing, dome, core);
+      disposables.push(lensMat, coreMat);
+      animatedOutputs.push({
+        node,
+        lensMat,
+        coreMat,
+        emissiveHex: palette.emissive,
+        isBuzzer: node.componentType === 'buzzer_alarm',
+      });
+    }
+
+    enclosureBox.add(devGroup);
+  });
+
+  // Optional 3-phase motor bench sidecar ONLY if Knowledge Graph explicitly requests motor_3phase
+  if (motorNodes.length > 0) {
+    const motorStand = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, 1.0), steelFrameMat);
+    motorStand.position.set(panelWidth / 2 + 0.95, 0.36, 0);
+    const motorBody = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.75, 20), motorBlueMat);
+    motorBody.rotation.z = Math.PI / 2;
+    motorBody.position.set(panelWidth / 2 + 0.95, 1.0, 0);
+    const rotorGroup = new THREE.Group();
+    rotorGroup.position.set(panelWidth / 2 + 1.4, 1.0, 0);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 16), chromeMat);
+    hub.rotation.z = Math.PI / 2;
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.42, 0.05), safetyYellowMat);
+    rotorGroup.add(hub, spoke);
+    motorRotors.push(rotorGroup);
+    group.add(motorStand, motorBody, rotorGroup);
+  }
+
+  scene.add(group);
+  let elapsed = 0;
+
+  return {
+    group,
+    spawnWorkpiece() {
+      // No workpieces in discrete panel mode
+    },
+    resetPlant() {
+      elapsed = 0;
+      animatedInputs.forEach((a) => {
+        a.pressAmount = 0;
+      });
+    },
+    step(dtSec, { plcOutputs, plcRunning, tagMap }) {
+      elapsed += dtSec;
+
+      // Animate operator buttons / switches from live PLC bit state
+      for (const item of animatedInputs) {
+        const addr = tagMap[item.node.ioTag] || item.node.plcAddress;
+        const bitVal = Boolean(plcOutputs[addr]);
+        if (item.selectorKnob) {
+          const targetRot = bitVal ? -0.56 : 0.56;
+          item.selectorKnob.rotation.y = THREE.MathUtils.damp(item.selectorKnob.rotation.y, targetRot, 16, dtSec);
+        } else if (item.plungerMesh) {
+          const isNc = item.node.normallyClosed || item.node.componentType === 'pushbutton_nc' || item.node.componentType === 'estop_mushroom';
+          const physicallyPressed = isNc ? !bitVal : bitVal;
+          item.pressAmount = THREE.MathUtils.damp(item.pressAmount, physicallyPressed ? 1 : 0, 22, dtSec);
+          item.plungerMesh.position.y = item.baseY - item.pressAmount * item.depressTravel;
+        }
+        if (item.haloMat) {
+          const isNc = item.node.normallyClosed || item.node.componentType === 'pushbutton_nc' || item.node.componentType === 'estop_mushroom';
+          const lit = isNc ? !bitVal : bitVal;
+          item.haloMat.emissiveIntensity = lit ? 1.5 : 0.22;
+        }
+      }
+
+      // Animate Pilot Lamps / Stack Lights / Buzzers strictly from real PLC output coils
+      let activeOutCount = 0;
+      const flash = Math.sin(elapsed * 12) > 0;
+      for (const out of animatedOutputs) {
+        const addr = tagMap[out.node.ioTag] || out.node.plcAddress;
+        const energized = plcRunning && Boolean(plcOutputs[addr]);
+        if (energized) activeOutCount++;
+
+        const showLit = energized && (!out.isBuzzer || flash);
+        out.lensMat.emissive.setHex(showLit ? out.emissiveHex : 0x000000);
+        out.lensMat.emissiveIntensity = showLit ? 2.1 : 0;
+        if (out.coreMat) {
+          out.coreMat.color.setHex(showLit ? 0xffffff : 0x1e293b);
+        }
+        if (out.flagMesh) {
+          out.flagMesh.position.y = showLit ? 0.195 : 0.215;
+        }
+      }
+
+      if (motorNodes.length > 0 && motorRotors.length > 0) {
+        const mAddr = tagMap[motorNodes[0].ioTag] || motorNodes[0].plcAddress;
+        const mOn = plcRunning && Boolean(plcOutputs[mAddr]);
+        if (mOn) {
+          motorRotors.forEach((r) => {
+            r.rotation.x += dtSec * 8;
+          });
+        }
+      }
+
+      return {
+        sortedCount: activeOutCount,
+        rejectedCount: 0,
+        dosedCount: animatedOutputs.length,
+        activeItems: animatedInputs.length,
+        conveyorSpeedHz: 0,
+      };
+    },
+    dispose() {
+      disposables.forEach((d) => d.dispose());
+    },
+  };
+}
+
 export function buildCustomFactoryExtension(spec: CustomFactorySceneSpec): FactoryPlantExtension {
   const safeId = spec.id.trim() || `custom-plant-${Date.now()}`;
+  const ioTags = deriveIoTagsFromCustomScene(spec);
+  const envMode = spec.environmentMode || spec.knowledgeGraph?.environmentMode || 'conveyor_line';
+  const hasConveyor =
+    envMode === 'conveyor_line' ||
+    Boolean(spec.stations && spec.stations.length > 0) ||
+    Boolean(spec.knowledgeGraph?.nodes.some((n) => n.componentType === 'conveyor_belt'));
+
+  if (!hasConveyor && spec.knowledgeGraph && spec.knowledgeGraph.nodes.length > 0) {
+    return {
+      id: safeId,
+      name: spec.name,
+      title: spec.title,
+      description: spec.description,
+      compatibleDriver: 'Factory I/O Knowledge Graph / FX5U Direct Tag Map',
+      ioTags,
+      cameraPresets: [
+        { id: 'plant', label: 'Console', position: [0.0, 2.45, 3.35], target: [0, 1.05, 0.05] },
+        { id: 'line', label: 'Front', position: [0.0, 1.85, 2.75], target: [0, 1.05, 0.05] },
+        { id: 'sorter', label: 'Angle', position: [-2.1, 2.15, 2.65], target: [0, 1.02, 0] },
+      ],
+      buildScene(scene: THREE.Scene) {
+        return buildDiscretePanelScene(scene, spec, ioTags);
+      },
+    };
+  }
+
+  // Conveyor-line Custom Factory Builder (with Knowledge Graph station/tag awareness)
   const beltLen = Math.max(7, Math.min(12, spec.conveyorLength ?? 10));
   const halfLen = beltLen / 2;
-
-  const ioTags: FactoryIoTagSpec[] = [
-    { tag: 'Plant_Start_PB', direction: 'SENSOR_OUT_TO_PLC_IN', defaultAddress: 'X0', description: 'Line Start Pushbutton (NO)' },
-    { tag: 'Plant_Stop_PB', direction: 'SENSOR_OUT_TO_PLC_IN', defaultAddress: 'X1', description: 'Line Stop Pushbutton (NC)' },
-    { tag: 'PhotoEye_Dosing_A', direction: 'SENSOR_OUT_TO_PLC_IN', defaultAddress: 'X2', description: 'Station 1 Process Presence Sensor' },
-    { tag: 'PhotoEye_Reject_B', direction: 'SENSOR_OUT_TO_PLC_IN', defaultAddress: 'X3', description: 'Station 2 Inspection / Reject Sensor' },
-    { tag: 'Safety_EStop_Loop', direction: 'SENSOR_OUT_TO_PLC_IN', defaultAddress: 'X4', description: 'Safety Relay E-Stop Loop Healthy' },
-    { tag: 'Motor_M1_OL_Fault', direction: 'SENSOR_OUT_TO_PLC_IN', defaultAddress: 'X5', description: 'Drive Thermal Overload Fault' },
-    { tag: 'PhotoEye_Exit_Count', direction: 'SENSOR_OUT_TO_PLC_IN', defaultAddress: 'X6', description: 'Exit Conveyor Part Counter Sensor' },
-    { tag: 'Conveyor_Belt_M1', direction: 'PLC_OUT_TO_ACTUATOR_IN', defaultAddress: 'Y0', description: 'Main Conveyor Belt Drive Motor' },
-    { tag: 'Dosing_Solenoid_Y1', direction: 'PLC_OUT_TO_ACTUATOR_IN', defaultAddress: 'Y1', description: 'Primary Process / Dosing Actuator' },
-    { tag: 'Pneumatic_Sorter_Y2', direction: 'PLC_OUT_TO_ACTUATOR_IN', defaultAddress: 'Y2', description: 'Pneumatic Reject Pusher Cylinder' },
-    { tag: 'Alarm_Stack_Red', direction: 'PLC_OUT_TO_ACTUATOR_IN', defaultAddress: 'Y3', description: 'Red Fault Beacon' },
-    { tag: 'Run_Stack_Green', direction: 'PLC_OUT_TO_ACTUATOR_IN', defaultAddress: 'Y4', description: 'Green Run Beacon' },
-    { tag: 'VFD_Speed_Reference', direction: 'PLC_REG_TO_DRIVE', defaultAddress: 'D10', description: 'Conveyor VFD Speed Reference' },
-  ];
 
   return {
     id: safeId,
@@ -135,13 +620,28 @@ export function buildCustomFactoryExtension(spec: CustomFactorySceneSpec): Facto
       motor.position.set(halfLen - 0.2, 0.92, -0.78);
       group.add(rollerL, rollerR, motor);
 
-      // Dynamic Stations from Gemini Blueprint
-      const stations = spec.stations.length > 0
-        ? spec.stations
-        : [
-            { type: 'dosing_tank' as const, xOffset: -1.6 },
-            { type: 'reject_pusher' as const, xOffset: 1.6 },
-          ];
+      // Derive stations either from explicit stations or Knowledge Graph process nodes
+      const kgStations: CustomStationSpec[] = (spec.knowledgeGraph?.nodes || [])
+        .filter((n) =>
+          ['dosing_tank', 'fill_head', 'reject_pusher', 'vision_camera', 'stamping_press'].includes(
+            n.componentType
+          )
+        )
+        .map((n, i) => ({
+          type: n.componentType as CustomStationSpec['type'],
+          xOffset: n.xOffset ?? (i === 0 ? -1.6 : 1.6),
+          label: n.label,
+        }));
+
+      const stations: CustomStationSpec[] =
+        spec.stations && spec.stations.length > 0
+          ? spec.stations
+          : kgStations.length > 0
+          ? kgStations
+          : [
+              { type: 'dosing_tank' as const, xOffset: -1.6 },
+              { type: 'reject_pusher' as const, xOffset: 1.6 },
+            ];
 
       const dosingStreams: THREE.Mesh[] = [];
       const pressRams: { mesh: THREE.Group; baseY: number }[] = [];

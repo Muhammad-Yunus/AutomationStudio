@@ -18,6 +18,7 @@ interface Factory3DViewportProps {
   spawnTrigger: number;
   resetTrigger: number;
   onSensorUpdate: (address: string, active: boolean) => void;
+  onDirectInputAction?: (address: string, mode: 'momentary_no' | 'momentary_nc' | 'toggle', pressed: boolean) => void;
   onAnalogUpdate?: (address: string, value: number) => void;
   onTelemetryUpdate: (telemetry: FactoryPlantTelemetry) => void;
 }
@@ -46,6 +47,7 @@ export const Factory3DViewport: React.FC<Factory3DViewportProps> = ({
   spawnTrigger,
   resetTrigger,
   onSensorUpdate,
+  onDirectInputAction,
   onAnalogUpdate,
   onTelemetryUpdate,
 }) => {
@@ -58,8 +60,8 @@ export const Factory3DViewport: React.FC<Factory3DViewportProps> = ({
   const tagMapRef = useRef(tagMap);
   tagMapRef.current = tagMap;
 
-  const callbacksRef = useRef({ onSensorUpdate, onAnalogUpdate, onTelemetryUpdate });
-  callbacksRef.current = { onSensorUpdate, onAnalogUpdate, onTelemetryUpdate };
+  const callbacksRef = useRef({ onSensorUpdate, onDirectInputAction, onAnalogUpdate, onTelemetryUpdate });
+  callbacksRef.current = { onSensorUpdate, onDirectInputAction, onAnalogUpdate, onTelemetryUpdate };
 
   const sceneRef = useRef<THREE.Scene | null>(null);
   const plantRef = useRef<FactoryPlantInstance | null>(null);
@@ -178,7 +180,7 @@ export const Factory3DViewport: React.FC<Factory3DViewportProps> = ({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.08;
-    controls.minDistance = 3;
+    controls.minDistance = 1.6;
     controls.maxDistance = 18;
     controls.maxPolarAngle = Math.PI * 0.48;
     controls.target.set(...initialPreset.target);
@@ -189,6 +191,67 @@ export const Factory3DViewport: React.FC<Factory3DViewportProps> = ({
     });
 
     plantRef.current = extension.buildScene(scene);
+
+    // Direct 3D raycast interaction for pushbuttons/switches
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    let activeMomentary: { address: string; mode: 'momentary_no' | 'momentary_nc' | 'toggle' } | null = null;
+    let lastHoverTime = 0;
+
+    const findInteractiveHit = (clientX: number, clientY: number) => {
+      if (!plantRef.current) return null;
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(plantRef.current.group.children, true);
+      for (const hit of hits) {
+        let cur: THREE.Object3D | null = hit.object;
+        while (cur) {
+          if (cur.userData?.interactivePlcAddress) {
+            return {
+              address: String(cur.userData.interactivePlcAddress),
+              mode: (cur.userData.interactiveMode || 'momentary_no') as 'momentary_no' | 'momentary_nc' | 'toggle',
+            };
+          }
+          cur = cur.parent;
+        }
+      }
+      return null;
+    };
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      const hit = findInteractiveHit(e.clientX, e.clientY);
+      if (!hit) return;
+      controls.enabled = false;
+      activeMomentary = hit;
+      callbacksRef.current.onDirectInputAction?.(hit.address, hit.mode, true);
+    };
+
+    const handlePointerUp = () => {
+      if (activeMomentary) {
+        if (activeMomentary.mode !== 'toggle') {
+          callbacksRef.current.onDirectInputAction?.(activeMomentary.address, activeMomentary.mode, false);
+        }
+        activeMomentary = null;
+      }
+      controls.enabled = true;
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const now = performance.now();
+      if (now - lastHoverTime < 45) return;
+      lastHoverTime = now;
+      if (activeMomentary) return;
+      const hit = findInteractiveHit(e.clientX, e.clientY);
+      renderer.domElement.style.cursor = hit ? 'pointer' : 'grab';
+    };
+
+    renderer.domElement.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('pointerup', handlePointerUp);
+    renderer.domElement.addEventListener('pointermove', handlePointerMove);
 
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
@@ -279,6 +342,9 @@ export const Factory3DViewport: React.FC<Factory3DViewportProps> = ({
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       resizeObserver.disconnect();
+      renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('pointerup', handlePointerUp);
+      renderer.domElement.removeEventListener('pointermove', handlePointerMove);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       controls.dispose();

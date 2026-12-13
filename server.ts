@@ -10,6 +10,21 @@ import { db } from './src/db/index.ts';
 import { customPlcProfiles, projects, sessions, users } from './src/db/schema.ts';
 import { INSTRUCTION_LIBRARY } from './src/engine/instructionRegistry.ts';
 import { listFactoryExtensions } from './src/factory/factoryRegistry.ts';
+import {
+  FACTORY_COMPONENT_CATALOG,
+  normalizeCustomFactorySceneSpec,
+} from './src/factory/factoryKnowledgeGraph.ts';
+import {
+  validateCopilotProposal,
+  type CopilotProposalInput,
+} from './src/engine/copilotValidator.ts';
+import type {
+  InstructionOpcode,
+  LadderChainItem,
+  LadderInstructionNode,
+  LadderProgramBlock,
+  SymbolicLabel,
+} from './src/engine/ladderTypes.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const aiClient = process.env.GEMINI_API_KEY
@@ -465,11 +480,16 @@ async function startServer() {
         (m) => `${m.opcode}(${m.role}: addr=${m.defaultAddress}${m.defaultPreset ? ', preset=' + m.defaultPreset : ''}${m.defaultOperand2 ? ', op2=' + m.defaultOperand2 : ''}${m.defaultOperand3 ? ', op3=' + m.defaultOperand3 : ''})`
       ).join('\n');
 
-      const plantCatalog = listFactoryExtensions()
+      const builtinPlants = listFactoryExtensions();
+      const plantCatalog = builtinPlants
         .map(
           (p) =>
             `- ${p.id} ("${p.name}"): tags=[${p.ioTags.map((t) => `${t.tag}->${t.defaultAddress}`).join(', ')}]`
         )
+        .join('\n');
+
+      const componentCatalogText = Object.values(FACTORY_COMPONENT_CATALOG)
+        .map((c) => `- ${c.type} [${c.direction}, defaultColor=${c.defaultColor}]: ${c.description}`)
         .join('\n');
 
       const systemInstruction = `You are Automation Studio Senior PLC & Factory I/O Engineering Copilot for Mitsubishi MELSEC iQ-F FX5U-32MR/ES (Octal inputs X0..X17, X10..X17; Octal outputs Y0..Y17, Y10..Y17; registers D0..D7999; bits M0..M7679; timers T0..T511 base 100ms K10=1.0s; counters C0..C255; special relays SM400=AlwaysON, SM402=Init, SM412=1s).
@@ -478,19 +498,27 @@ You can inspect user screenshots (Ladder diagram, 3D FX5U PLC terminal view, 3D 
 Supported Ladder Opcodes:
 ${opcodesList}
 
-Built-in 3D Factory I/O Plants:
+Built-in 3D Factory I/O Plants (use ONLY when the user asks for that full machine):
 ${plantCatalog}
+
+3D Factory I/O Knowledge Graph Component Catalog (for customFactoryScene.knowledgeGraph):
+${componentCatalogText}
 
 Rules when proposing workspace changes ("applyAction"):
 1. Only include "applyAction" when the user asks to generate, build, wire, fix, audit/repair, or design a Ladder program, FX5U pin setup, or 3D Factory I/O plant. If the user just asks a conceptual question, set applyAction = null.
-2. When generating Ladder blocks, ALWAYS follow real industrial fail-safe NC/NO polarity matching Automation Studio hardware:
-   - Plant_Stop_PB (X1) is wired NC (1=Idle, 0=Pressed) -> ALWAYS use NO contact (LD X1) in series for run/seal-in rungs so normal idle=1 passes power and pressing Stop (0) breaks the latch!
-   - Safety_EStop_Loop (X4) is wired NC healthy (1=Safe, 0=Tripped) -> ALWAYS use NO contact (LD X4) in series for run/seal-in rungs!
-   - Thermal_OL (X5) is an active-HIGH overload trip relay (0=Healthy, 1=Trip) -> use NC contact (LDI X5) in series on motor/drive rungs, AND use NO contact (LD X5 -> OUT Y3) for Fault_Beacon!
-   - Always drive Run_Beacon (Y4) from active run state (e.g. LD Y0 -> OUT Y4) and wire all plant actuators (Y0, Y1, Y2, Y3, Y4) cleanly with 3-wire parallel OR seal-in on X0/Y0 and valid timer/counter presets (K3, K10, K30, etc.).
-3. Each rung's "chain" is an array of items. An item has kind="instruction" (with opcode, address, optional preset, operand2, operand3) OR kind="parallel" (with "branches": array of branches, where each branch is an array of instruction objects with opcode, address, preset, operand2, operand3).
-4. Ensure all FX5U I/O pins referenced in Ladder are documented in "labels" with accurate "pinBinding" matching the chosen plant's Factory I/O tag names.
-5. If user asks for a brand-new custom 3D Factory I/O layout that doesn't fit one of the 6 built-in plants cleanly, set factoryExtensionId="custom" and provide "customFactoryScene" with workpieceType ("tote"|"bottle"|"crate"), conveyorLength (7..12), and 1..4 stations from ("dosing_tank"|"fill_head"|"reject_pusher"|"vision_camera"|"stamping_press") positioned cleanly along xOffset (-3.5..+3.5). Otherwise pick the best matching built-in plant ID.
+2. CRITICAL — 3D Factory I/O Knowledge Graph Precision:
+   - Whenever the user asks for a custom hardware layout, simple pushbutton/lamp demo, traffic light, control desk, or explicitly asks to remove/exclude conveyors or motors (e.g., "hanya ada lampu dan button", "tanpa conveyor", "2 tombol 2 lampu"):
+     * ALWAYS set factoryExtensionId = "custom" (NEVER return a built-in plant like control-bench-3d or sorting-dosing-plant that adds unrequested motors/conveyors!).
+     * Provide "customFactoryScene" with environmentMode = "discrete_panel" (for control panel/buttons/lamps/switches/buzzers/relays ONLY), "motor_bench" (if motor_3phase is requested), "process_cell" (if process_tank is requested), or "conveyor_line" (ONLY if a conveyor/sorter/dosing line is requested).
+     * Construct "customFactoryScene.knowledgeGraph" with exact "nodes" (only the components the user asked for!) and causal "edges" ("INPUT_TO_PLC", "PLC_DRIVES_ACTUATOR", "INTERLOCKS", "SENSES_PROCESS", "DRIVES_REG").
+     * Every input node (pushbutton_no, pushbutton_nc, selector_switch, estop_mushroom, photoeye_sensor, etc.) MUST use an Input pin (X0..X17). Every output/indicator/actuator node (pilot_lamp, stack_light, buzzer_alarm, relay_contactor, etc.) MUST use an Output pin (Y0..Y17).
+3. When generating Ladder blocks, ALWAYS follow real industrial fail-safe NC/NO polarity:
+   - If you include an NC Stop Pushbutton (pushbutton_nc / Plant_Stop_PB, 1=Idle, 0=Pressed) or NC Safety E-Stop (estop_mushroom / Safety_EStop_Loop, 1=Safe, 0=Tripped): ALWAYS use NO contact (LD/AND) in series on run rungs so normal idle=1 passes power and pressing Stop (0) breaks the latch!
+   - If you include Thermal Overload (thermal_overload / Motor_M1_OL_Fault, 0=Healthy, 1=Trip): use NC contact (LDI/ANI) on motor rungs and NO contact (LD -> OUT fault) on alarm rungs.
+   - For a simple NO Pushbutton (pushbutton_no, 0=Idle, 1=Pressed) lighting a Pilot Lamp: use LD X0 -> OUT Y0 (momentary) or 3-wire parallel OR seal-in if latching with Stop is requested.
+   - Never leave empty rungs, double-coil conflicts on the same OUT address, or invalid FX5U octal pins (no X8/X9/Y8/Y9!).
+4. Each rung's "chain" is an array of items: kind="instruction" (opcode, address, optional preset, operand2, operand3) OR kind="parallel" (branches: array of instruction arrays).
+5. Ensure EVERY physical I/O pin (X*, Y*, D*) referenced in Ladder AND EVERY node in customFactoryScene.knowledgeGraph has a matching entry in "labels" where "address" matches plcAddress and "pinBinding" EXACTLY matches ioTag!
 6. Reply clearly in the same language as the user (Indonesian if asked in Indonesian, concise engineering style).`;
 
       const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [];
@@ -547,95 +575,226 @@ ${message || 'Tolong analisa gambar lampiran ini dan berikan saran atau perbaika
         required: ['kind'],
       };
 
+      const copilotResponseSchema = {
+        type: Type.OBJECT,
+        properties: {
+          reply: {
+            type: Type.STRING,
+            description: 'Clear engineering explanation and walkthrough for the user.',
+          },
+          applyAction: {
+            type: Type.OBJECT,
+            nullable: true,
+            properties: {
+              summary: { type: Type.STRING },
+              projectName: { type: Type.STRING },
+              factoryExtensionId: { type: Type.STRING },
+              customFactoryScene: {
+                type: Type.OBJECT,
+                nullable: true,
+                properties: {
+                  id: { type: Type.STRING },
+                  name: { type: Type.STRING },
+                  title: { type: Type.STRING },
+                  description: { type: Type.STRING },
+                  environmentMode: {
+                    type: Type.STRING,
+                    description: 'discrete_panel | motor_bench | conveyor_line | process_cell',
+                  },
+                  workpieceType: { type: Type.STRING },
+                  conveyorLength: { type: Type.NUMBER },
+                  stations: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        type: { type: Type.STRING },
+                        xOffset: { type: Type.NUMBER },
+                        label: { type: Type.STRING },
+                      },
+                      required: ['type', 'xOffset'],
+                    },
+                  },
+                  knowledgeGraph: {
+                    type: Type.OBJECT,
+                    nullable: true,
+                    properties: {
+                      environmentMode: { type: Type.STRING },
+                      nodes: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            id: { type: Type.STRING },
+                            componentType: { type: Type.STRING },
+                            label: { type: Type.STRING },
+                            ioTag: { type: Type.STRING },
+                            plcAddress: { type: Type.STRING },
+                            color: { type: Type.STRING },
+                            normallyClosed: { type: Type.BOOLEAN },
+                            xOffset: { type: Type.NUMBER },
+                            zOffset: { type: Type.NUMBER },
+                          },
+                          required: ['id', 'componentType', 'label', 'ioTag', 'plcAddress'],
+                        },
+                      },
+                      edges: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            fromNodeId: { type: Type.STRING },
+                            toNodeId: { type: Type.STRING },
+                            relation: { type: Type.STRING },
+                            plcAddress: { type: Type.STRING },
+                            description: { type: Type.STRING },
+                          },
+                          required: ['fromNodeId', 'toNodeId', 'relation'],
+                        },
+                      },
+                    },
+                    required: ['environmentMode', 'nodes', 'edges'],
+                  },
+                },
+                required: ['name', 'title', 'description', 'environmentMode', 'knowledgeGraph'],
+              },
+              labels: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    address: { type: Type.STRING },
+                    tagName: { type: Type.STRING },
+                    description: { type: Type.STRING },
+                    pinBinding: { type: Type.STRING },
+                    dataType: { type: Type.STRING },
+                  },
+                  required: ['address', 'tagName', 'description', 'pinBinding', 'dataType'],
+                },
+              },
+              programBlocks: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    name: { type: Type.STRING },
+                    rungs: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          number: { type: Type.STRING },
+                          comment: { type: Type.STRING },
+                          chain: {
+                            type: Type.ARRAY,
+                            items: chainItemSchema,
+                          },
+                        },
+                        required: ['number', 'comment', 'chain'],
+                      },
+                    },
+                  },
+                  required: ['name', 'rungs'],
+                },
+              },
+            },
+          },
+        },
+        required: ['reply'],
+      };
+
+      const validOpcodes = new Set(INSTRUCTION_LIBRARY.map((m) => m.opcode));
+      const toNormalizedProposal = (raw: Record<string, unknown> | null | undefined): CopilotProposalInput | null => {
+        if (!raw || typeof raw !== 'object') return null;
+        const seed = Date.now();
+        const normalizeLeaf = (leafRaw: Record<string, unknown>, key: string): LadderInstructionNode => {
+          const rawOp = String(leafRaw.opcode || 'LD').trim().toUpperCase() as InstructionOpcode;
+          const opcode: InstructionOpcode = validOpcodes.has(rawOp) ? rawOp : 'LD';
+          const node: LadderInstructionNode = {
+            id: `srv-node-${key}`,
+            kind: 'instruction',
+            opcode,
+            address: String(leafRaw.address || 'X0').trim().toUpperCase(),
+          };
+          if (leafRaw.preset) node.preset = String(leafRaw.preset).trim().toUpperCase();
+          if (leafRaw.operand2) node.operand2 = String(leafRaw.operand2).trim().toUpperCase();
+          if (leafRaw.operand3) node.operand3 = String(leafRaw.operand3).trim().toUpperCase();
+          if (leafRaw.comment) node.comment = String(leafRaw.comment).trim();
+          return node;
+        };
+
+        const programBlocks: LadderProgramBlock[] | undefined = Array.isArray(raw.programBlocks)
+          ? raw.programBlocks.map((bRaw, bIdx) => {
+              const bObj = (bRaw || {}) as Record<string, unknown>;
+              const rawRungs = Array.isArray(bObj.rungs) ? bObj.rungs : [];
+              return {
+                id: `srv-blk-${seed}-${bIdx}`,
+                name: String(bObj.name || `MAIN_OB${bIdx + 1}`).trim(),
+                language: 'LD' as const,
+                rungs: rawRungs.map((rRaw, rIdx) => {
+                  const rObj = (rRaw || {}) as Record<string, unknown>;
+                  const rawChain = Array.isArray(rObj.chain) ? rObj.chain : [];
+                  const chain: LadderChainItem[] = rawChain.map((cRaw, cIdx) => {
+                    const cObj = (cRaw || {}) as Record<string, unknown>;
+                    if (cObj.kind === 'parallel' && Array.isArray(cObj.branches)) {
+                      return {
+                        id: `srv-par-${seed}-${bIdx}-${rIdx}-${cIdx}`,
+                        kind: 'parallel' as const,
+                        branches: cObj.branches.map((br, brIdx) =>
+                          (Array.isArray(br) ? br : []).map((leaf, lIdx) =>
+                            normalizeLeaf(
+                              (leaf || {}) as Record<string, unknown>,
+                              `${seed}-${bIdx}-${rIdx}-${cIdx}-${brIdx}-${lIdx}`
+                            )
+                          )
+                        ),
+                      };
+                    }
+                    return normalizeLeaf(cObj, `${seed}-${bIdx}-${rIdx}-${cIdx}`);
+                  });
+                  return {
+                    id: `srv-rung-${seed}-${bIdx}-${rIdx}`,
+                    number: String(rObj.number ?? String(rIdx).padStart(4, '0')),
+                    comment: String(rObj.comment || `Network ${String(rIdx).padStart(4, '0')}`),
+                    chain,
+                  };
+                }),
+              };
+            })
+          : undefined;
+
+        const labels: SymbolicLabel[] | undefined = Array.isArray(raw.labels)
+          ? raw.labels.map((lRaw) => {
+              const lObj = (lRaw || {}) as Record<string, unknown>;
+              const dt = String(lObj.dataType || 'BIT').toUpperCase();
+              return {
+                address: String(lObj.address || 'X0').trim().toUpperCase(),
+                tagName: String(lObj.tagName || lObj.address || 'Tag').trim(),
+                description: String(lObj.description || '').trim(),
+                pinBinding: lObj.pinBinding ? String(lObj.pinBinding).trim() : undefined,
+                dataType: dt === 'WORD' || dt === 'TIMER' || dt === 'COUNTER' ? dt : 'BIT',
+              };
+            })
+          : undefined;
+
+        const customFactoryScene = normalizeCustomFactorySceneSpec(raw.customFactoryScene, seed);
+        return {
+          summary: raw.summary ? String(raw.summary) : undefined,
+          projectName: raw.projectName ? String(raw.projectName) : undefined,
+          factoryExtensionId: raw.factoryExtensionId ? String(raw.factoryExtensionId).trim() : undefined,
+          customFactoryScene,
+          labels,
+          programBlocks,
+        };
+      };
+
       const response = await aiClient.models.generateContent({
         model: 'gemini-4-hydrogen',
         contents: { parts },
         config: {
           systemInstruction,
           responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              reply: {
-                type: Type.STRING,
-                description: 'Clear engineering explanation and walkthrough for the user.',
-              },
-              applyAction: {
-                type: Type.OBJECT,
-                nullable: true,
-                properties: {
-                  summary: { type: Type.STRING },
-                  projectName: { type: Type.STRING },
-                  factoryExtensionId: { type: Type.STRING },
-                  customFactoryScene: {
-                    type: Type.OBJECT,
-                    nullable: true,
-                    properties: {
-                      id: { type: Type.STRING },
-                      name: { type: Type.STRING },
-                      title: { type: Type.STRING },
-                      description: { type: Type.STRING },
-                      workpieceType: { type: Type.STRING },
-                      conveyorLength: { type: Type.NUMBER },
-                      stations: {
-                        type: Type.ARRAY,
-                        items: {
-                          type: Type.OBJECT,
-                          properties: {
-                            type: { type: Type.STRING },
-                            xOffset: { type: Type.NUMBER },
-                            label: { type: Type.STRING },
-                          },
-                          required: ['type', 'xOffset'],
-                        },
-                      },
-                    },
-                    required: ['name', 'title', 'description', 'workpieceType', 'stations'],
-                  },
-                  labels: {
-                    type: Type.ARRAY,
-                    items: {
-                      type: Type.OBJECT,
-                      properties: {
-                        address: { type: Type.STRING },
-                        tagName: { type: Type.STRING },
-                        description: { type: Type.STRING },
-                        pinBinding: { type: Type.STRING },
-                        dataType: { type: Type.STRING },
-                      },
-                      required: ['address', 'tagName', 'description', 'dataType'],
-                    },
-                  },
-                  programBlocks: {
-                    type: Type.ARRAY,
-                    items: {
-                      type: Type.OBJECT,
-                      properties: {
-                        name: { type: Type.STRING },
-                        rungs: {
-                          type: Type.ARRAY,
-                          items: {
-                            type: Type.OBJECT,
-                            properties: {
-                              number: { type: Type.STRING },
-                              comment: { type: Type.STRING },
-                              chain: {
-                                type: Type.ARRAY,
-                                items: chainItemSchema,
-                              },
-                            },
-                            required: ['number', 'comment', 'chain'],
-                          },
-                        },
-                      },
-                      required: ['name', 'rungs'],
-                    },
-                  },
-                },
-              },
-            },
-            required: ['reply'],
-          },
+          responseSchema: copilotResponseSchema,
         },
       });
 
@@ -645,8 +804,73 @@ ${message || 'Tolong analisa gambar lampiran ini dan berikan saran atau perbaika
         return;
       }
 
-      const parsed = JSON.parse(rawText);
-      res.json(parsed);
+      let parsed = JSON.parse(rawText) as {
+        reply: string;
+        applyAction?: Record<string, unknown> | null;
+      };
+
+      const builtinMeta = builtinPlants.map((p) => ({ id: p.id, name: p.name, ioTags: p.ioTags }));
+      let validationReport = validateCopilotProposal({
+        proposal: toNormalizedProposal(parsed.applyAction),
+        userMessage: message,
+        builtinPlants: builtinMeta,
+      });
+
+      // Self-verification repair pass if any Ladder, Pin Assignment, or 3D Knowledge Graph check fails
+      if (parsed.applyAction && !validationReport.valid) {
+        const errorList = validationReport.issues
+          .filter((i) => i.severity === 'error')
+          .map((i) => `- [${i.layer.toUpperCase()}] ${i.message}`)
+          .join('\n');
+
+        const repairPrompt = `Your previous automation blueprint failed automated engineering validation checks:
+${errorList}
+
+Original User Request: ${message}
+Previous JSON Output:
+${JSON.stringify(parsed)}
+
+Fix ALL validation errors above across Ladder rungs, FX5U-32MR/ES pin labels/pinBinding, and customFactoryScene.knowledgeGraph (preserving environmentMode, exact nodes requested, and exact ioTag/plcAddress parity). Return the complete corrected JSON.`;
+
+        try {
+          const repairRes = await aiClient.models.generateContent({
+            model: 'gemini-4-hydrogen',
+            contents: { parts: [{ text: repairPrompt }] },
+            config: {
+              systemInstruction,
+              responseMimeType: 'application/json',
+              responseSchema: copilotResponseSchema,
+            },
+          });
+          const repairText = (repairRes.text ?? '').trim();
+          if (repairText) {
+            const repairedParsed = JSON.parse(repairText) as {
+              reply: string;
+              applyAction?: Record<string, unknown> | null;
+            };
+            const repairedReport = validateCopilotProposal({
+              proposal: toNormalizedProposal(repairedParsed.applyAction),
+              userMessage: message,
+              builtinPlants: builtinMeta,
+            });
+            if (
+              repairedReport.valid ||
+              repairedReport.issues.filter((i) => i.severity === 'error').length <=
+                validationReport.issues.filter((i) => i.severity === 'error').length
+            ) {
+              parsed = repairedParsed;
+              validationReport = repairedReport;
+            }
+          }
+        } catch (repairErr) {
+          console.warn('Copilot self-repair skipped:', repairErr);
+        }
+      }
+
+      res.json({
+        ...parsed,
+        validationReport,
+      });
     } catch (err: unknown) {
       console.error('Copilot Gemini error:', err);
       const msg = err instanceof Error ? err.message : 'Gagal memproses permintaan Copilot Gemini.';

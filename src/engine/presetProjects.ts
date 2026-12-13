@@ -18,8 +18,8 @@ export interface PresetProjectSpec {
   buildProject: () => AutomationProjectData;
 }
 
-const cloneLabels = (extra: SymbolicLabel[] = []): SymbolicLabel[] => [
-  ...structuredClone(DEFAULT_LABELS),
+const sortingDosingLabels = (extra: SymbolicLabel[] = []): SymbolicLabel[] => [
+  ...structuredClone(DEFAULT_LABELS.filter((l) => !['T0', 'C0'].includes(l.address))),
   ...extra,
 ];
 
@@ -205,7 +205,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
     factoryName: 'Industrial Control Panel & Motor Bench 3D',
     plcModelId: 'fx5u-32mr-es',
     summary: 'Classic 3-wire latching starter holding Y0 via OR seal-in branch, NC Stop X1, E-Stop X4, Brake release Y2, 30/50 Hz speed selector X3 (D10), and shaft counter C0.',
-    featuredOpcodes: ['LD', 'LDI', 'OR', 'CTU'],
+    featuredOpcodes: ['LD', 'LDI', 'MOV', 'CTU'],
     buildProject: () => ({
       name: '02_Motor_SealIn_Interlock.plcproj',
       plcModelId: 'fx5u-32mr-es',
@@ -404,7 +404,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r03-0004',
               number: '0004',
-              comment: 'Release Brake Solenoid (Y2) & Amber Lockout Warning (Y1)',
+              comment: 'Release Electromagnetic Brake Solenoid (Y2) While Two-Hand Output Y0 Active',
               chain: [
                 { id: 'n03-y0-b', kind: 'instruction', opcode: 'LD', address: 'Y0' },
                 { id: 'n03-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
@@ -431,7 +431,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r03-0007',
               number: '0007',
-              comment: 'VFD Speed Select via Aux_PB_B (X3): 30Hz (K3000) / 50Hz (K5000)',
+              comment: 'Normal 30.0 Hz Reference (K3000 -> D10) When Aux_PB_B (X3) OFF',
               chain: [
                 { id: 'n03-x3-lo', kind: 'instruction', opcode: 'LDI', address: 'X3' },
                 { id: 'n03-mov-30', kind: 'instruction', opcode: 'MOV', address: 'K3000', operand2: 'D10' },
@@ -649,14 +649,17 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
     factoryExtensionId: 'control-bench-3d',
     factoryName: 'Industrial Control Panel & Motor Bench 3D',
     plcModelId: 'fx5u-32mr-es',
-    summary: 'Mutual electrical interlock prevents Forward (Y0) and Reverse (Y1) contactors from energizing simultaneously, with 0.5s dead-time changeover.',
-    featuredOpcodes: ['LD', 'LDI', 'TON', 'OUT'],
+    summary: 'Mutual electrical interlock prevents Forward (Y0) and Reverse (Y1) contactors from energizing simultaneously, with 0.5s TOF off-delay changeover dead-time.',
+    featuredOpcodes: ['LD', 'LDI', 'TOF', 'OUT'],
     buildProject: () => ({
       name: '05_Fwd_Rev_Motor_Interlock.plcproj',
       plcModelId: 'fx5u-32mr-es',
       factoryExtensionId: 'control-bench-3d',
       labels: controlBenchLabels([
-        { address: 'T0', tagName: 'Rev_DeadTmr', description: 'Reversing Contactor Delay', dataType: 'TIMER' },
+        { address: 'M0', tagName: 'Fwd_Req', description: 'Latched Forward Direction Request', dataType: 'BIT' },
+        { address: 'M1', tagName: 'Rev_Req', description: 'Latched Reverse Direction Request', dataType: 'BIT' },
+        { address: 'T0', tagName: 'Fwd_Inhibit', description: '0.5s Post-Reverse Dead-Time Before Forward', dataType: 'TIMER' },
+        { address: 'T1', tagName: 'Rev_Inhibit', description: '0.5s Post-Forward Dead-Time Before Reverse', dataType: 'TIMER' },
         { address: 'C0', tagName: 'Rev_Count', description: 'Shaft Optical Encoder Revolutions', dataType: 'COUNTER' },
       ]),
       customInstructions: [],
@@ -669,48 +672,86 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r05-0000',
               number: '0000',
-              comment: 'Forward Contactor Latch (Y0) Mutually Interlocked Against Reverse (Y1)',
+              comment: 'Forward Request Latch (M0) Cleared by Stop, E-Stop, Overload or Reverse PB (X2)',
               chain: [
                 {
-                  id: 'par-05-fwd',
+                  id: 'par-05-fwdreq',
                   kind: 'parallel',
                   branches: [
                     [{ id: 'n05-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
-                    [{ id: 'n05-y0-s', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                    [{ id: 'n05-m0-s', kind: 'instruction', opcode: 'LD', address: 'M0' }],
                   ],
                 },
                 { id: 'n05-x1', kind: 'instruction', opcode: 'LD', address: 'X1' },
                 { id: 'n05-x2-ni', kind: 'instruction', opcode: 'LDI', address: 'X2' },
-                { id: 'n05-y1-ni', kind: 'instruction', opcode: 'LDI', address: 'Y1' },
                 { id: 'n05-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
                 { id: 'n05-x5-f', kind: 'instruction', opcode: 'LDI', address: 'X5' },
-                { id: 'n05-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+                { id: 'n05-m0', kind: 'instruction', opcode: 'OUT', address: 'M0' },
               ],
             },
             {
               id: 'r05-0001',
               number: '0001',
-              comment: 'Reverse Contactor Latch (Y1) Mutually Interlocked Against Forward (Y0)',
+              comment: 'Reverse Request Latch (M1) Cleared by Stop, E-Stop, Overload or Forward PB (X0)',
               chain: [
                 {
-                  id: 'par-05-rev',
+                  id: 'par-05-revreq',
                   kind: 'parallel',
                   branches: [
                     [{ id: 'n05-x2', kind: 'instruction', opcode: 'LD', address: 'X2' }],
-                    [{ id: 'n05-y1-s', kind: 'instruction', opcode: 'LD', address: 'Y1' }],
+                    [{ id: 'n05-m1-s', kind: 'instruction', opcode: 'LD', address: 'M1' }],
                   ],
                 },
                 { id: 'n05-x1-r', kind: 'instruction', opcode: 'LD', address: 'X1' },
                 { id: 'n05-x0-ni', kind: 'instruction', opcode: 'LDI', address: 'X0' },
-                { id: 'n05-y0-ni', kind: 'instruction', opcode: 'LDI', address: 'Y0' },
                 { id: 'n05-x4-r', kind: 'instruction', opcode: 'LD', address: 'X4' },
                 { id: 'n05-x5-r', kind: 'instruction', opcode: 'LDI', address: 'X5' },
-                { id: 'n05-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+                { id: 'n05-m1', kind: 'instruction', opcode: 'OUT', address: 'M1' },
               ],
             },
             {
               id: 'r05-0002',
               number: '0002',
+              comment: '0.5s Reverse-to-Forward Off-Delay Inhibit (LD Y1 -> TOF T0 K5)',
+              chain: [
+                { id: 'n05-y1-tof', kind: 'instruction', opcode: 'LD', address: 'Y1' },
+                { id: 'n05-t0', kind: 'instruction', opcode: 'TOF', address: 'T0', preset: 'K5' },
+              ],
+            },
+            {
+              id: 'r05-0002b',
+              number: '0003',
+              comment: '0.5s Forward-to-Reverse Off-Delay Inhibit (LD Y0 -> TOF T1 K5)',
+              chain: [
+                { id: 'n05-y0-tof', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n05-t1', kind: 'instruction', opcode: 'TOF', address: 'T1', preset: 'K5' },
+              ],
+            },
+            {
+              id: 'r05-0003',
+              number: '0004',
+              comment: 'Forward Contactor K1 (Y0) Active When M0=1, T0 Clear & Reverse Contactor Y1 Open',
+              chain: [
+                { id: 'n05-m0-go', kind: 'instruction', opcode: 'LD', address: 'M0' },
+                { id: 'n05-t0-ni', kind: 'instruction', opcode: 'LDI', address: 'T0' },
+                { id: 'n05-y1-ni', kind: 'instruction', opcode: 'LDI', address: 'Y1' },
+                { id: 'n05-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+              ],
+            },
+            {
+              id: 'r05-0004',
+              number: '0005',
+              comment: 'Reverse Contactor K2 (Y1) Waits 0.5s Off-Delay Dead-Time T1 After Y0 Opens',
+              chain: [
+                { id: 'n05-m1-go', kind: 'instruction', opcode: 'LD', address: 'M1' },
+                { id: 'n05-t1-ni', kind: 'instruction', opcode: 'LDI', address: 'T1' },
+                { id: 'n05-y0-ni', kind: 'instruction', opcode: 'LDI', address: 'Y0' },
+                { id: 'n05-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+              ],
+            },
+            {
+              id: 'r05-0005',
+              number: '0005',
               comment: 'Mechanical Holding Brake Release (Y2) While Either Contactor Active',
               chain: [
                 {
@@ -725,8 +766,8 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               ],
             },
             {
-              id: 'r05-0003',
-              number: '0003',
+              id: 'r05-0006',
+              number: '0006',
               comment: 'Green Run Pilot Indicator (Y4) While Either Contactor Active',
               chain: [
                 {
@@ -741,8 +782,8 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               ],
             },
             {
-              id: 'r05-0004',
-              number: '0004',
+              id: 'r05-0007',
+              number: '0007',
               comment: 'Normal 30.0 Hz Speed Reference (D10=K3000) When Aux_PB_B (X3) OFF',
               chain: [
                 { id: 'n05-x3-lo', kind: 'instruction', opcode: 'LDI', address: 'X3' },
@@ -750,8 +791,8 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               ],
             },
             {
-              id: 'r05-0005',
-              number: '0005',
+              id: 'r05-0008',
+              number: '0008',
               comment: 'High-Speed 50.0 Hz Reference (D10=K5000) When Aux_PB_B (X3) ON',
               chain: [
                 { id: 'n05-x3-hi', kind: 'instruction', opcode: 'LD', address: 'X3' },
@@ -759,8 +800,8 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               ],
             },
             {
-              id: 'r05-0006',
-              number: '0006',
+              id: 'r05-0009',
+              number: '0009',
               comment: 'Count Shaft Encoder Revolutions (LDP X6 -> CTU C0 K20)',
               chain: [
                 { id: 'n05-x6', kind: 'instruction', opcode: 'LDP', address: 'X6' },
@@ -768,8 +809,8 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               ],
             },
             {
-              id: 'r05-0007',
-              number: '0007',
+              id: 'r05-0010',
+              number: '0010',
               comment: 'Reset Revolution Counter on NC Stop Pressed (LDI X1)',
               chain: [
                 { id: 'n05-x1-rst', kind: 'instruction', opcode: 'LDI', address: 'X1' },
@@ -777,8 +818,8 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               ],
             },
             {
-              id: 'r05-0008',
-              number: '0008',
+              id: 'r05-0011',
+              number: '0011',
               comment: 'Overload Red Beacon (Y3)',
               chain: [
                 { id: 'n05-x5', kind: 'instruction', opcode: 'LD', address: 'X5' },
@@ -807,7 +848,10 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
       name: '06_Batch_Counter_AutoStop.plcproj',
       plcModelId: 'fx5u-32mr-es',
       factoryExtensionId: 'sorting-dosing-plant',
-      labels: cloneLabels([{ address: 'M0', tagName: 'Batch_Done', description: '5-Piece Batch Target Reached', dataType: 'BIT' }]),
+      labels: sortingDosingLabels([
+        { address: 'C0', tagName: 'Sorted_Count', description: 'Batch Tote Up-Counter', dataType: 'COUNTER' },
+        { address: 'M0', tagName: 'Batch_Done', description: '5-Piece Batch Target Reached', dataType: 'BIT' },
+      ]),
       customInstructions: [],
       programBlocks: [
         {
@@ -847,7 +891,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r06-0002',
               number: '0002',
-              comment: 'Station A Dosing Solenoid (Y1) & Station B Pneumatic Sorter (Y2)',
+              comment: 'Station A Liquid Dosing Solenoid (Y1) on Sensor A (X2)',
               chain: [
                 { id: 'n06-y0-d', kind: 'instruction', opcode: 'LD', address: 'Y0' },
                 { id: 'n06-x2', kind: 'instruction', opcode: 'LD', address: 'X2' },
@@ -923,7 +967,11 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
       name: '07_Dosing_Timer_StationA.plcproj',
       plcModelId: 'fx5u-32mr-es',
       factoryExtensionId: 'sorting-dosing-plant',
-      labels: cloneLabels([{ address: 'T1', tagName: 'Valve_Pulse', description: 'Fixed 0.8s Solenoid Open Pulse', dataType: 'TIMER' }]),
+      labels: sortingDosingLabels([
+        { address: 'T0', tagName: 'Dosing_Tmr', description: 'Station A Centering Debounce Timer (0.3s)', dataType: 'TIMER' },
+        { address: 'T1', tagName: 'Valve_Pulse', description: 'Fixed 0.8s Solenoid Open Pulse', dataType: 'TIMER' },
+        { address: 'C0', tagName: 'Sorted_Count', description: 'Total Dosed Tote Counter', dataType: 'COUNTER' },
+      ]),
       customInstructions: [],
       programBlocks: [
         {
@@ -984,7 +1032,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r07-0004',
               number: '0004',
-              comment: 'Count Exiting Dosed Totes (LDP X6 -> CTU C0 K10) & Reset on Stop (LDI X1)',
+              comment: 'Count Exiting Dosed Totes (LDP X6 -> CTU C0 K10)',
               chain: [
                 { id: 'n07-x6-c', kind: 'instruction', opcode: 'LDP', address: 'X6' },
                 { id: 'n07-c0-c', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K10' },
@@ -993,6 +1041,15 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r07-0005',
               number: '0005',
+              comment: 'Reset Tote Counter C0 When NC Stop Pressed (LDI X1)',
+              chain: [
+                { id: 'n07-x1-rst', kind: 'instruction', opcode: 'LDI', address: 'X1' },
+                { id: 'n07-c0-rst', kind: 'instruction', opcode: 'RST', address: 'C0' },
+              ],
+            },
+            {
+              id: 'r07-0006',
+              number: '0006',
               comment: 'Write Conveyor Speed Reference (MOV K3000 -> D10) & Green Run Beacon (Y4)',
               chain: [
                 { id: 'n07-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
@@ -1001,8 +1058,8 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               ],
             },
             {
-              id: 'r07-0006',
-              number: '0006',
+              id: 'r07-0007',
+              number: '0007',
               comment: 'Thermal Overload Alarm Output (Y3)',
               chain: [
                 { id: 'n07-x5-flt', kind: 'instruction', opcode: 'LD', address: 'X5' },
@@ -1053,7 +1110,8 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
       name: '09_DualSpeed_VFD_Ramp.plcproj',
       plcModelId: 'fx5u-32mr-es',
       factoryExtensionId: 'sorting-dosing-plant',
-      labels: cloneLabels([
+      labels: sortingDosingLabels([
+        { address: 'C0', tagName: 'Sorted_Count', description: 'Total Sorted Tote Counter', dataType: 'COUNTER' },
         { address: 'D2', tagName: 'Dose_Cycles', description: 'Total Dosing Valve Activations', dataType: 'WORD' },
       ]),
       customInstructions: [],
@@ -1194,6 +1252,8 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
         { address: 'Y4', tagName: 'Run_Green', description: 'Line Running Green Light', pinBinding: 'Run_Stack_Green', dataType: 'BIT' },
         { address: 'D10', tagName: 'VFD_Speed_Hz', description: 'Bottling Speed Reference', pinBinding: 'VFD_Speed_Reference', dataType: 'WORD' },
         { address: 'D30', tagName: 'Line_BPM', description: 'High-Speed Pulse Density Rate', dataType: 'WORD' },
+        { address: 'T0', tagName: 'Fill_Pulse', description: '0.6s Fixed Fill Nozzle Timer', dataType: 'TIMER' },
+        { address: 'T1', tagName: 'Reject_Hold', description: '0.4s Diverter Off-Delay Timer', dataType: 'TIMER' },
         { address: 'C0', tagName: 'Case_Count', description: '24-Bottle Case Counter', dataType: 'COUNTER' },
       ],
       customInstructions: [],
@@ -1320,6 +1380,8 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
         { address: 'M1', tagName: 'Step_Grip', description: 'Step 1: Z-Grip Part at Infeed', dataType: 'BIT' },
         { address: 'M2', tagName: 'Step_Carry', description: 'Step 2: X-Traverse to Pallet', dataType: 'BIT' },
         { address: 'D10', tagName: 'Belt_Hz', description: 'Infeed Belt VFD Frequency', pinBinding: 'VFD_Speed_Reference', dataType: 'WORD' },
+        { address: 'T0', tagName: 'Vac_Dwell', description: '0.6s Vacuum Seal Settling Timer', dataType: 'TIMER' },
+        { address: 'T1', tagName: 'Drop_Dwell', description: '0.6s Pallet Drop Settling Timer', dataType: 'TIMER' },
         { address: 'C0', tagName: 'Pallet_Cnt', description: 'Crates Placed onto Pallet', dataType: 'COUNTER' },
       ],
       customInstructions: [],
@@ -1349,6 +1411,15 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               ],
             },
             {
+              id: 'r11-000a',
+              number: '0001',
+              comment: 'Reset Gantry Sequence Steps (ZRST M1..M2) When Cycle Stopped or Interlock Trips',
+              chain: [
+                { id: 'n11-m0-off', kind: 'instruction', opcode: 'LDI', address: 'M0' },
+                { id: 'n11-zrst-off', kind: 'instruction', opcode: 'ZRST', address: 'M1', operand2: 'M2' },
+              ],
+            },
+            {
               id: 'r11-0001',
               number: '0001',
               comment: 'Run Infeed Belt (Y0) & Set Belt VFD Reference (D10=K3200) While Not Carrying',
@@ -1373,10 +1444,10 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r11-0003',
               number: '0003',
-              comment: 'Wait 0.6s for Vacuum Seal (TON T0 K6) -> Advance to X-Traverse Step (M2)',
+              comment: 'Wait 0.8s for Bridge Return & Vacuum Seal (TON T0 K8) -> Advance to X-Traverse Step (M2)',
               chain: [
                 { id: 'n11-m1-t0', kind: 'instruction', opcode: 'LD', address: 'M1' },
-                { id: 'n11-t0', kind: 'instruction', opcode: 'TON', address: 'T0', preset: 'K6' },
+                { id: 'n11-t0', kind: 'instruction', opcode: 'TON', address: 'T0', preset: 'K8' },
                 { id: 'n11-m2-set', kind: 'instruction', opcode: 'SET', address: 'M2' },
               ],
             },
@@ -1461,17 +1532,19 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
     factoryExtensionId: 'rotary-press-cell',
     factoryName: 'Rotary Indexing & Stamping Press 3D',
     plcModelId: 'fx5u-32mr-es',
-    summary: 'Coordinates a 6-station rotary indexer (Y0) with pneumatic press ram (Y1) timed by TON, automatic eject cylinder (Y2), and part exit counter C0.',
-    featuredOpcodes: ['TON', 'TP', 'LDP', 'CTU'],
+    summary: 'Coordinates a 6-station rotary indexer (Y0) with stationary dwell at Press (X2), pneumatic stamping ram (Y1) via TP/TON, automatic eject cylinder (Y2), and exit counter C0.',
+    featuredOpcodes: ['TP', 'LDP', 'LDF', 'CTU'],
     buildProject: () => ({
       name: '12_Rotary_Index_Stamping_Press.plcproj',
       plcModelId: 'fx5u-32mr-es',
       factoryExtensionId: 'rotary-press-cell',
       labels: rotaryLabels([
-        { address: 'T0', tagName: 'Press_Dwell', description: 'Stamping Hold Timer', dataType: 'TIMER' },
-        { address: 'T1', tagName: 'Eject_Pulse', description: 'Eject Cylinder Pulse', dataType: 'TIMER' },
+        { address: 'M0', tagName: 'Cell_Auto', description: 'Rotary Cell Automatic Run Latch', dataType: 'BIT' },
+        { address: 'M10', tagName: 'Station_Done', description: 'Current Nest Stamped — Index Next Pocket', dataType: 'BIT' },
+        { address: 'T0', tagName: 'Press_Dwell', description: 'Stamping Hold Timer (0.6s)', dataType: 'TIMER' },
+        { address: 'T1', tagName: 'Eject_Pulse', description: 'Eject Cylinder Pulse (0.6s)', dataType: 'TIMER' },
         { address: 'C0', tagName: 'Stamped_Qty', description: 'Finished Stamped Parts', dataType: 'COUNTER' },
-      ]),
+      ]).filter((l) => l.address !== 'D34'),
       customInstructions: [],
       programBlocks: [
         {
@@ -1482,67 +1555,120 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r12-0000',
               number: '0000',
-              comment: 'Rotary Indexer Table Drive Latch (Y0) with Safety Light Curtain',
+              comment: 'Cell Automatic Run Latch (M0) with NC Stop, Safety Light Curtain & Overload',
               chain: [
                 {
-                  id: 'par-12-m1',
+                  id: 'par-12-m0',
                   kind: 'parallel',
                   branches: [
                     [{ id: 'n12-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
-                    [{ id: 'n12-y0-l', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                    [{ id: 'n12-m0-l', kind: 'instruction', opcode: 'LD', address: 'M0' }],
                   ],
                 },
                 { id: 'n12-x1', kind: 'instruction', opcode: 'LD', address: 'X1' },
                 { id: 'n12-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
                 { id: 'n12-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
-                { id: 'n12-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+                { id: 'n12-m0', kind: 'instruction', opcode: 'OUT', address: 'M0' },
               ],
             },
             {
               id: 'r12-0001',
               number: '0001',
-              comment: 'Fire Pneumatic Press Ram (Y1) When Part Enters Station (X2 -> TP T0 K5)',
+              comment: 'Index Rotary Table (Y0) Between Stations; Dwell Stationary When Part at Press (!X2 OR M10)',
               chain: [
-                { id: 'n12-y0-p', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n12-x2', kind: 'instruction', opcode: 'LD', address: 'X2' },
-                { id: 'n12-t0', kind: 'instruction', opcode: 'TP', address: 'T0', preset: 'K5' },
-                { id: 'n12-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+                {
+                  id: 'par-12-idx',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n12-x2-ni', kind: 'instruction', opcode: 'LDI', address: 'X2' }],
+                    [{ id: 'n12-m10-ok', kind: 'instruction', opcode: 'LD', address: 'M10' }],
+                  ],
+                },
+                { id: 'n12-m0-y0', kind: 'instruction', opcode: 'LD', address: 'M0' },
+                { id: 'n12-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
               ],
             },
             {
               id: 'r12-0002',
               number: '0002',
-              comment: 'Pulse Finished-Part Eject Cylinder (Y2) on Press Down Confirmation (X3)',
+              comment: 'Fire Pneumatic Press Ram (Y1) During Dwell at Press Station (X2 & !M10 -> TP T0 K6)',
               chain: [
-                { id: 'n12-y0-e', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n12-x3', kind: 'instruction', opcode: 'LD', address: 'X3' },
-                { id: 'n12-t1', kind: 'instruction', opcode: 'TP', address: 'T1', preset: 'K8' },
-                { id: 'n12-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+                { id: 'n12-m0-p', kind: 'instruction', opcode: 'LD', address: 'M0' },
+                { id: 'n12-x2', kind: 'instruction', opcode: 'LD', address: 'X2' },
+                { id: 'n12-m10-ni', kind: 'instruction', opcode: 'LDI', address: 'M10' },
+                { id: 'n12-t0', kind: 'instruction', opcode: 'TP', address: 'T0', preset: 'K6' },
+                { id: 'n12-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
               ],
             },
             {
               id: 'r12-0003',
               number: '0003',
-              comment: 'Count Stamped Parts (X6 -> CTU C0 K20) & Track Index Steps in D34',
+              comment: 'Pulse Finished-Part Eject Cylinder (Y2) on Press Down Confirmation (X3 -> TP T1 K6)',
               chain: [
-                { id: 'n12-x6', kind: 'instruction', opcode: 'LDP', address: 'X6' },
-                { id: 'n12-c0', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K20' },
-                { id: 'n12-inc', kind: 'instruction', opcode: 'INC', address: 'D34' },
+                { id: 'n12-m0-e', kind: 'instruction', opcode: 'LD', address: 'M0' },
+                { id: 'n12-x3', kind: 'instruction', opcode: 'LD', address: 'X3' },
+                { id: 'n12-t1', kind: 'instruction', opcode: 'TP', address: 'T1', preset: 'K6' },
+                { id: 'n12-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
               ],
             },
             {
               id: 'r12-0004',
               number: '0004',
-              comment: 'Command Rotary Index Velocity (MOV K3000 -> D10) & Green Beacon (Y4)',
+              comment: 'Mark Station Complete (SET M10) When Press Pulse T0 Finishes (LDF T0) While At Press',
               chain: [
-                { id: 'n12-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n12-mov-v', kind: 'instruction', opcode: 'MOV', address: 'K3000', operand2: 'D10' },
-                { id: 'n12-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+                { id: 'n12-m0-d', kind: 'instruction', opcode: 'LD', address: 'M0' },
+                { id: 'n12-x2-d', kind: 'instruction', opcode: 'LD', address: 'X2' },
+                { id: 'n12-t0-f', kind: 'instruction', opcode: 'LDF', address: 'T0' },
+                { id: 'n12-m10-set', kind: 'instruction', opcode: 'SET', address: 'M10' },
               ],
             },
             {
               id: 'r12-0005',
               number: '0005',
+              comment: 'Clear Station_Done (RST M10) Once Part Clears Press Sensor (LDF X2) or Auto Stops',
+              chain: [
+                {
+                  id: 'par-12-rst10',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n12-x2-f', kind: 'instruction', opcode: 'LDF', address: 'X2' }],
+                    [{ id: 'n12-m0-off', kind: 'instruction', opcode: 'LDI', address: 'M0' }],
+                  ],
+                },
+                { id: 'n12-m10-rst', kind: 'instruction', opcode: 'RST', address: 'M10' },
+              ],
+            },
+            {
+              id: 'r12-0006',
+              number: '0006',
+              comment: 'Count Finished Stamped Parts at Exit Chute (LDP X6 -> CTU C0 K20)',
+              chain: [
+                { id: 'n12-x6', kind: 'instruction', opcode: 'LDP', address: 'X6' },
+                { id: 'n12-c0', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K20' },
+              ],
+            },
+            {
+              id: 'r12-0007',
+              number: '0007',
+              comment: 'Reset Batch Counter C0 on Fresh Start Edge (LDP X0)',
+              chain: [
+                { id: 'n12-x0-rst', kind: 'instruction', opcode: 'LDP', address: 'X0' },
+                { id: 'n12-c0-rst', kind: 'instruction', opcode: 'RST', address: 'C0' },
+              ],
+            },
+            {
+              id: 'r12-0008',
+              number: '0008',
+              comment: 'Command Rotary Index Velocity (MOV K3000 -> D10) & Green Beacon (Y4)',
+              chain: [
+                { id: 'n12-m0-g', kind: 'instruction', opcode: 'LD', address: 'M0' },
+                { id: 'n12-mov-v', kind: 'instruction', opcode: 'MOV', address: 'K3000', operand2: 'D10' },
+                { id: 'n12-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+              ],
+            },
+            {
+              id: 'r12-0009',
+              number: '0009',
               comment: 'Overload Red Fault Beacon (Y3)',
               chain: [
                 { id: 'n12-x5-f', kind: 'instruction', opcode: 'LD', address: 'X5' },
@@ -1555,7 +1681,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
     }),
   },
 
-  // 13. Intermediate: Bit-Shift Conveyor Tracking (SFTL) & Bit Flags (BSET)
+  // 13. Intermediate: Bit-Shift Conveyor Tracking (SFTL) & Bit Flags (BSET/BRST)
   {
     id: 'preset-13-sftl-conveyor-tracking',
     code: '13',
@@ -1565,17 +1691,20 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
     factoryExtensionId: 'sorting-dosing-plant',
     factoryName: 'Sorting & Dosing Plant 3D',
     plcModelId: 'fx5u-32mr-es',
-    summary: 'Uses SFTL bit-shift register (M10–M13) to track inspected totes along conveyor stations and packs live station status bits into word D20 via BSET/BRST.',
-    featuredOpcodes: ['SFTL', 'BSET', 'BRST', 'OUT'],
+    summary: 'Latches Station A tote arrivals into SFTL bit-shift register (M10–M13) clocked by 1Hz belt pulses, packs live zone & conveyor flags into word D20 via BSET/BRST, and gates sorter output using LD_BIT.',
+    featuredOpcodes: ['SFTL', 'BSET', 'BRST', 'LD_BIT'],
     buildProject: () => ({
       name: '13_BitShift_SFTL_Tracking.plcproj',
       plcModelId: 'fx5u-32mr-es',
       factoryExtensionId: 'sorting-dosing-plant',
-      labels: cloneLabels([
-        { address: 'M10', tagName: 'Shift_Bit0', description: 'Conveyor Zone 0 Bit', dataType: 'BIT' },
-        { address: 'M11', tagName: 'Shift_Bit1', description: 'Conveyor Zone 1 Bit', dataType: 'BIT' },
-        { address: 'M12', tagName: 'Shift_Bit2', description: 'Conveyor Zone 2 Bit', dataType: 'BIT' },
-        { address: 'D20', tagName: 'Zone_Flags', description: 'Bit-Packed Zone Status Word', dataType: 'WORD' },
+      labels: sortingDosingLabels([
+        { address: 'M9', tagName: 'ZoneA_Latch', description: 'Station A Arrival Captured for Next Shift Clock', dataType: 'BIT' },
+        { address: 'M10', tagName: 'Shift_Bit0', description: 'Conveyor Zone 0 Bit (Station A)', dataType: 'BIT' },
+        { address: 'M11', tagName: 'Shift_Bit1', description: 'Conveyor Zone 1 Bit (Mid-Belt)', dataType: 'BIT' },
+        { address: 'M12', tagName: 'Shift_Bit2', description: 'Conveyor Zone 2 Bit (Approach Station B)', dataType: 'BIT' },
+        { address: 'M13', tagName: 'Shift_Bit3', description: 'Conveyor Zone 3 Bit (Exit Zone)', dataType: 'BIT' },
+        { address: 'D20', tagName: 'Zone_Flags', description: 'Bit-Packed Zone Status Word (BSET/BRST)', dataType: 'WORD' },
+        { address: 'C0', tagName: 'Sorted_Count', description: 'Total Tracked Exit Totes', dataType: 'COUNTER' },
       ]),
       customInstructions: [],
       programBlocks: [
@@ -1606,25 +1735,126 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r13-0001',
               number: '0001',
-              comment: 'Shift Conveyor Zone Register (SFTL X3 -> M10..M13) on Station A Edge',
+              comment: 'Capture Station A Tote Arrival (LDP X2 -> SET M9) for Deterministic Belt Shift',
               chain: [
-                { id: 'n13-y0-s', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n13-y0-c', kind: 'instruction', opcode: 'LD', address: 'Y0' },
                 { id: 'n13-x2-p', kind: 'instruction', opcode: 'LDP', address: 'X2' },
-                { id: 'n13-sftl', kind: 'instruction', opcode: 'SFTL', address: 'X3', preset: 'K4', operand2: 'M10' },
+                { id: 'n13-m9-set', kind: 'instruction', opcode: 'SET', address: 'M9' },
               ],
             },
             {
               id: 'r13-0002',
               number: '0002',
-              comment: 'Set Bit 0 of Status Word D20 When Conveyor Active (BSET D20 K0)',
+              comment: 'Shift Zone Register (SFTL M9 -> M10..M13) on 1Hz Conveyor Clock (SM_CLK)',
+              chain: [
+                { id: 'n13-y0-s', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n13-clk-s', kind: 'instruction', opcode: 'SM_CLK', address: 'SM412' },
+                { id: 'n13-sftl', kind: 'instruction', opcode: 'SFTL', address: 'M9', preset: 'K4', operand2: 'M10' },
+              ],
+            },
+            {
+              id: 'r13-0003',
+              number: '0003',
+              comment: 'Clear Arrival Capture Bit M9 After 1Hz Shift Pulse (RST M9)',
+              chain: [
+                { id: 'n13-y0-r9', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n13-clk-r9', kind: 'instruction', opcode: 'SM_CLK', address: 'SM412' },
+                { id: 'n13-m9-rst', kind: 'instruction', opcode: 'RST', address: 'M9' },
+              ],
+            },
+            {
+              id: 'r13-0004',
+              number: '0004',
+              comment: 'Pack Conveyor Active Flag Into D20.0 (BSET D20 K0) & Clear on Stop (BRST)',
               chain: [
                 { id: 'n13-y0-b', kind: 'instruction', opcode: 'LD', address: 'Y0' },
                 { id: 'n13-bset', kind: 'instruction', opcode: 'BSET', address: 'D20', preset: 'K0' },
               ],
             },
             {
-              id: 'r13-0003',
-              number: '0003',
+              id: 'r13-0005',
+              number: '0005',
+              comment: 'Reset Bit 0 of Status Word D20 When Conveyor Stopped (BRST D20 K0)',
+              chain: [
+                { id: 'n13-y0-nb', kind: 'instruction', opcode: 'LDI', address: 'Y0' },
+                { id: 'n13-brst', kind: 'instruction', opcode: 'BRST', address: 'D20', preset: 'K0' },
+              ],
+            },
+            {
+              id: 'r13-0006',
+              number: '0006',
+              comment: 'Mirror Shifted Zone 0 Bit M10 Into D20.1 (BSET / BRST)',
+              chain: [
+                { id: 'n13-m10-b', kind: 'instruction', opcode: 'LD', address: 'M10' },
+                { id: 'n13-bset1', kind: 'instruction', opcode: 'BSET', address: 'D20', preset: 'K1' },
+              ],
+            },
+            {
+              id: 'r13-0007',
+              number: '0007',
+              comment: 'Clear Zone 0 Bit D20.1 When Zone Empty (LDI M10 -> BRST D20 K1)',
+              chain: [
+                { id: 'n13-m10-nb', kind: 'instruction', opcode: 'LDI', address: 'M10' },
+                { id: 'n13-brst1', kind: 'instruction', opcode: 'BRST', address: 'D20', preset: 'K1' },
+              ],
+            },
+            {
+              id: 'r13-0007b',
+              number: '0008',
+              comment: 'Mirror Zone 1..3 Bits (M11..M13) Into Telemetry Word D20.2..D20.4 (BSET)',
+              chain: [
+                { id: 'n13-m11-b', kind: 'instruction', opcode: 'LD', address: 'M11' },
+                { id: 'n13-bset2', kind: 'instruction', opcode: 'BSET', address: 'D20', preset: 'K2' },
+              ],
+            },
+            {
+              id: 'r13-0007c',
+              number: '0009',
+              comment: 'Clear Zone 1 Telemetry Bit D20.2 When Empty (LDI M11 -> BRST)',
+              chain: [
+                { id: 'n13-m11-nb', kind: 'instruction', opcode: 'LDI', address: 'M11' },
+                { id: 'n13-brst2', kind: 'instruction', opcode: 'BRST', address: 'D20', preset: 'K2' },
+              ],
+            },
+            {
+              id: 'r13-0007d',
+              number: '0010',
+              comment: 'Mirror Zone 2 Bit M12 Into D20.3 (BSET)',
+              chain: [
+                { id: 'n13-m12-b', kind: 'instruction', opcode: 'LD', address: 'M12' },
+                { id: 'n13-bset3', kind: 'instruction', opcode: 'BSET', address: 'D20', preset: 'K3' },
+              ],
+            },
+            {
+              id: 'r13-0007e',
+              number: '0011',
+              comment: 'Clear Zone 2 Telemetry Bit D20.3 (LDI M12 -> BRST)',
+              chain: [
+                { id: 'n13-m12-nb', kind: 'instruction', opcode: 'LDI', address: 'M12' },
+                { id: 'n13-brst3', kind: 'instruction', opcode: 'BRST', address: 'D20', preset: 'K3' },
+              ],
+            },
+            {
+              id: 'r13-0007f',
+              number: '0012',
+              comment: 'Mirror Exit Zone 3 Bit M13 Into D20.4 (BSET)',
+              chain: [
+                { id: 'n13-m13-b', kind: 'instruction', opcode: 'LD', address: 'M13' },
+                { id: 'n13-bset4', kind: 'instruction', opcode: 'BSET', address: 'D20', preset: 'K4' },
+              ],
+            },
+            {
+              id: 'r13-0007g',
+              number: '0013',
+              comment: 'Clear Exit Zone 3 Telemetry Bit D20.4 (LDI M13 -> BRST)',
+              chain: [
+                { id: 'n13-m13-nb', kind: 'instruction', opcode: 'LDI', address: 'M13' },
+                { id: 'n13-brst4', kind: 'instruction', opcode: 'BRST', address: 'D20', preset: 'K4' },
+              ],
+            },
+            {
+              id: 'r13-0008',
+              number: '0008',
               comment: 'Activate Dosing Valve Y1 at Station A (X2)',
               chain: [
                 { id: 'n13-y0-d', kind: 'instruction', opcode: 'LD', address: 'Y0' },
@@ -1633,18 +1863,18 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               ],
             },
             {
-              id: 'r13-0004',
-              number: '0004',
-              comment: 'Drive Pneumatic Reject Sorter (Y2) on Vision Sensor X3',
+              id: 'r13-0009',
+              number: '0009',
+              comment: 'Drive Pneumatic Reject Sorter (Y2) Gated by Packed Running Flag D20.0 & Vision X3',
               chain: [
-                { id: 'n13-y0-r', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n13-d20-bit0', kind: 'instruction', opcode: 'LD_BIT', address: 'D20', preset: 'K0' },
                 { id: 'n13-x3-r', kind: 'instruction', opcode: 'LD', address: 'X3' },
                 { id: 'n13-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
               ],
             },
             {
-              id: 'r13-0005',
-              number: '0005',
+              id: 'r13-0010',
+              number: '0010',
               comment: 'Count Tracked Totes at Exit Photoeye (LDP X6 -> CTU C0 K12)',
               chain: [
                 { id: 'n13-x6', kind: 'instruction', opcode: 'LDP', address: 'X6' },
@@ -1652,8 +1882,8 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               ],
             },
             {
-              id: 'r13-0006',
-              number: '0006',
+              id: 'r13-0011',
+              number: '0011',
               comment: 'Set Tracking Conveyor VFD Speed (MOV K3000 -> D10) & Green Beacon (Y4)',
               chain: [
                 { id: 'n13-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
@@ -1662,8 +1892,8 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               ],
             },
             {
-              id: 'r13-0007',
-              number: '0007',
+              id: 'r13-0012',
+              number: '0012',
               comment: 'Thermal Overload Fault Alarm Beacon (Y3)',
               chain: [
                 { id: 'n13-x5-flt', kind: 'instruction', opcode: 'LD', address: 'X5' },
@@ -1707,6 +1937,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
         { address: 'Y4', tagName: 'Run_Green', description: 'Line Running Green Light', pinBinding: 'Run_Stack_Green', dataType: 'BIT' },
         { address: 'M50', tagName: 'Batch_Goal_OK', description: 'Net Yield Goal (>=12) Flag', dataType: 'BIT' },
         { address: 'D10', tagName: 'VFD_Speed', description: 'High-Speed Bottling Frequency', pinBinding: 'VFD_Speed_Reference', dataType: 'WORD' },
+        { address: 'T1', tagName: 'Reject_Hold', description: '0.4s Diverter Off-Delay Timer', dataType: 'TIMER' },
         { address: 'T2', tagName: 'Fill_10ms', description: '10ms Precision Delay Timer', dataType: 'TIMER' },
         { address: 'C2', tagName: 'Net_Yield', description: 'Up/Down Net Good Bottles', dataType: 'COUNTER' },
       ],
@@ -1862,9 +2093,9 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r15-0001',
               number: '0001',
-              comment: 'Scale FX5U Built-in Analog Ch1 (D0 0..4000 -> D20 0..100%)',
+              comment: 'Continuously Scale FX5U Built-in Analog Ch1 (D0 0..4000 -> D20 0..100%)',
               chain: [
-                { id: 'n15-y0-s', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n15-sm-s', kind: 'instruction', opcode: 'SM_ON', address: 'SM400' },
                 { id: 'n15-scl', kind: 'instruction', opcode: 'SCL', address: 'D0', preset: 'K100', operand2: 'K4000', operand3: 'D20' },
               ],
             },
@@ -1875,6 +2106,15 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               chain: [
                 { id: 'n15-y0-p', kind: 'instruction', opcode: 'LD', address: 'Y0' },
                 { id: 'n15-pid', kind: 'instruction', opcode: 'PID', address: 'D20', preset: 'K65', operand2: 'K240', operand3: 'D10' },
+              ],
+            },
+            {
+              id: 'r15-0002b',
+              number: '0003',
+              comment: 'Zero Pump Speed Reference (D10=0) When Feed Pump Stopped',
+              chain: [
+                { id: 'n15-y0-off', kind: 'instruction', opcode: 'LDI', address: 'Y0' },
+                { id: 'n15-mov-0', kind: 'instruction', opcode: 'MOV', address: 'K0', operand2: 'D10' },
               ],
             },
             {
@@ -1938,7 +2178,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
     factoryExtensionId: 'rotary-press-cell',
     factoryName: 'Rotary Indexing & Stamping Press 3D',
     plcModelId: 'fx5u-32mr-es',
-    summary: 'Uses FX5U Master Control Zone (MC/MCR) gated by safety light curtain X4, with DRVI incremental indexing, DRVA positioning, and ZRN home return into D34.',
+    summary: 'Uses FX5U Master Control Zone (MC/MCR) gated by safety light curtain X4, with cyclic 60° DRVA servo indexing (D36 -> D34), station stamping/eject interlock, and ZRN home return on Stop.',
     featuredOpcodes: ['MC', 'MCR', 'DRVA', 'ZRN'],
     buildProject: () => ({
       name: '16_MC_MCR_Servo_Positioning.plcproj',
@@ -1947,7 +2187,12 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
       labels: rotaryLabels([
         { address: 'M0', tagName: 'Zone_Safe', description: 'Master Control Zone Active Bit', dataType: 'BIT' },
         { address: 'M1', tagName: 'Auto_Latch', description: 'Rotary Servo Auto Latch', dataType: 'BIT' },
-        { address: 'M2', tagName: 'Homing_Pulse', description: 'Zero Home Return Active', dataType: 'BIT' },
+        { address: 'M2', tagName: 'Homing_Pulse', description: 'ZRN Zero Home Return Drive Active', dataType: 'BIT' },
+        { address: 'M3', tagName: 'Index_Move', description: 'DRVA Absolute Index Drive Active', dataType: 'BIT' },
+        { address: 'M10', tagName: 'Station_Done', description: 'Current Nest Stamped Ready for Next 60° Index', dataType: 'BIT' },
+        { address: 'D36', tagName: 'Index_Target', description: 'Commanded 60° Servo Target (0..3600 pulses)', dataType: 'WORD' },
+        { address: 'T0', tagName: 'Press_Dwell', description: 'Stamping Press Hold Pulse (0.6s)', dataType: 'TIMER' },
+        { address: 'T1', tagName: 'Eject_Pulse', description: 'Eject Cylinder Pulse (0.6s)', dataType: 'TIMER' },
         { address: 'C0', tagName: 'Stamped_Qty', description: 'Stamped Parts Counter', dataType: 'COUNTER' },
       ]),
       customInstructions: [],
@@ -1987,38 +2232,122 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r16-0002',
               number: '0002',
-              comment: 'Absolute Servo Positioning (DRVA K30000 -> Y0 / D34) & Velocity (MOV K3600 -> D10)',
+              comment: 'Wrap 360° Modulo Zero (D34 >= 3600 -> Reset D34=0, D36=0) Seamlessly Before Next Step',
               chain: [
-                { id: 'n16-m1-d', kind: 'instruction', opcode: 'LD', address: 'M1' },
-                { id: 'n16-mov-v', kind: 'instruction', opcode: 'MOV', address: 'K3600', operand2: 'D10' },
-                { id: 'n16-drva', kind: 'instruction', opcode: 'DRVA', address: 'K30000', operand2: 'Y0', operand3: 'D34' },
+                { id: 'n16-gte-3600', kind: 'instruction', opcode: 'LD_GTE', address: 'D34', preset: 'K3600' },
+                { id: 'n16-mov-d34z', kind: 'instruction', opcode: 'MOV', address: 'K0', operand2: 'D34' },
+                { id: 'n16-mov-d36z', kind: 'instruction', opcode: 'MOV', address: 'K0', operand2: 'D36' },
               ],
             },
             {
               id: 'r16-0003',
               number: '0003',
-              comment: 'Fire Pneumatic Press Ram (Y1) at Station Sensor X2 (TP T0 K5)',
+              comment: 'Step Next 60° Index Target (ADD D36 K600 -> D36) When Position Reached & Ready',
               chain: [
-                { id: 'n16-m1-p', kind: 'instruction', opcode: 'LD', address: 'M1' },
-                { id: 'n16-x2', kind: 'instruction', opcode: 'LD', address: 'X2' },
-                { id: 'n16-t0', kind: 'instruction', opcode: 'TP', address: 'T0', preset: 'K5' },
-                { id: 'n16-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+                {
+                  id: 'par-16-rdy',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n16-x2-ni', kind: 'instruction', opcode: 'LDI', address: 'X2' }],
+                    [{ id: 'n16-m10-ok', kind: 'instruction', opcode: 'LD', address: 'M10' }],
+                  ],
+                },
+                { id: 'n16-m1-s', kind: 'instruction', opcode: 'LD', address: 'M1' },
+                { id: 'n16-at-tgt', kind: 'instruction', opcode: 'LD_EQ', address: 'D34', preset: 'D36' },
+                { id: 'n16-mep-idx', kind: 'instruction', opcode: 'MEP', address: 'M1' },
+                { id: 'n16-add-600', kind: 'instruction', opcode: 'ADD', address: 'D36', operand2: 'K600', operand3: 'D36' },
               ],
             },
             {
               id: 'r16-0004',
               number: '0004',
-              comment: 'Pulse Finished-Part Eject Cylinder (Y2) on Press Down Confirmation (X3)',
+              comment: 'Absolute Servo Positioning (DRVA D36 -> M3 / D34) & Velocity (MOV K3600 -> D10)',
               chain: [
-                { id: 'n16-m1-e', kind: 'instruction', opcode: 'LD', address: 'M1' },
-                { id: 'n16-x3', kind: 'instruction', opcode: 'LD', address: 'X3' },
-                { id: 'n16-t1', kind: 'instruction', opcode: 'TP', address: 'T1', preset: 'K8' },
-                { id: 'n16-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+                { id: 'n16-m1-d', kind: 'instruction', opcode: 'LD', address: 'M1' },
+                { id: 'n16-mov-v', kind: 'instruction', opcode: 'MOV', address: 'K3600', operand2: 'D10' },
+                { id: 'n16-drva', kind: 'instruction', opcode: 'DRVA', address: 'D36', operand2: 'M3', operand3: 'D34' },
               ],
             },
             {
               id: 'r16-0005',
               number: '0005',
+              comment: 'Zero Home Return (ZRN) While Auto Stopped (LDI M1 -> M2 / D34 & Reset Target D36)',
+              chain: [
+                { id: 'n16-m1-hom', kind: 'instruction', opcode: 'LDI', address: 'M1' },
+                { id: 'n16-mov-t0', kind: 'instruction', opcode: 'MOV', address: 'K0', operand2: 'D36' },
+                { id: 'n16-zrn', kind: 'instruction', opcode: 'ZRN', address: 'K0', operand2: 'M2', operand3: 'D34' },
+              ],
+            },
+            {
+              id: 'r16-0006',
+              number: '0006',
+              comment: 'Drive Rotary Servo Table Y0 During DRVA Index (M3) or ZRN Homing (M2)',
+              chain: [
+                {
+                  id: 'par-16-rot',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n16-m3-y0', kind: 'instruction', opcode: 'LD', address: 'M3' }],
+                    [{ id: 'n16-m2-y0', kind: 'instruction', opcode: 'LD', address: 'M2' }],
+                  ],
+                },
+                { id: 'n16-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+              ],
+            },
+            {
+              id: 'r16-0007',
+              number: '0007',
+              comment: 'Fire Pneumatic Press Ram (Y1) at Station Sensor X2 When Servo Stopped (TP T0 K6)',
+              chain: [
+                { id: 'n16-m1-p', kind: 'instruction', opcode: 'LD', address: 'M1' },
+                { id: 'n16-x2', kind: 'instruction', opcode: 'LD', address: 'X2' },
+                { id: 'n16-m3-ni', kind: 'instruction', opcode: 'LDI', address: 'M3' },
+                { id: 'n16-m10-ni', kind: 'instruction', opcode: 'LDI', address: 'M10' },
+                { id: 'n16-t0', kind: 'instruction', opcode: 'TP', address: 'T0', preset: 'K6' },
+                { id: 'n16-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+              ],
+            },
+            {
+              id: 'r16-0008',
+              number: '0008',
+              comment: 'Pulse Finished-Part Eject Cylinder (Y2) on Press Down Confirmation (X3)',
+              chain: [
+                { id: 'n16-m1-e', kind: 'instruction', opcode: 'LD', address: 'M1' },
+                { id: 'n16-x3', kind: 'instruction', opcode: 'LD', address: 'X3' },
+                { id: 'n16-t1', kind: 'instruction', opcode: 'TP', address: 'T1', preset: 'K6' },
+                { id: 'n16-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+              ],
+            },
+            {
+              id: 'r16-0009',
+              number: '0009',
+              comment: 'Latch Station_Done (SET M10) When Stamp Pulse Completes (LDF T0)',
+              chain: [
+                { id: 'n16-m1-sd', kind: 'instruction', opcode: 'LD', address: 'M1' },
+                { id: 'n16-x2-sd', kind: 'instruction', opcode: 'LD', address: 'X2' },
+                { id: 'n16-t0-f', kind: 'instruction', opcode: 'LDF', address: 'T0' },
+                { id: 'n16-m10-set', kind: 'instruction', opcode: 'SET', address: 'M10' },
+              ],
+            },
+            {
+              id: 'r16-0010',
+              number: '0010',
+              comment: 'Clear Station_Done (RST M10) Once Part Exits Press Sensor or Auto Stops',
+              chain: [
+                {
+                  id: 'par-16-rst10',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n16-x2-f', kind: 'instruction', opcode: 'LDF', address: 'X2' }],
+                    [{ id: 'n16-m1-off', kind: 'instruction', opcode: 'LDI', address: 'M1' }],
+                  ],
+                },
+                { id: 'n16-m10-rst', kind: 'instruction', opcode: 'RST', address: 'M10' },
+              ],
+            },
+            {
+              id: 'r16-0011',
+              number: '0011',
               comment: 'Count Finished Ejected Parts (LDP X6 -> CTU C0 K10)',
               chain: [
                 { id: 'n16-x6-c', kind: 'instruction', opcode: 'LDP', address: 'X6' },
@@ -2026,17 +2355,8 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               ],
             },
             {
-              id: 'r16-0006',
-              number: '0006',
-              comment: 'Zero Home Return (ZRN) When Stop PB Pressed (LDI X1 -> M2 / D34)',
-              chain: [
-                { id: 'n16-x1', kind: 'instruction', opcode: 'LDI', address: 'X1' },
-                { id: 'n16-zrn', kind: 'instruction', opcode: 'ZRN', address: 'K0', preset: 'X2', operand2: 'M2', operand3: 'D34' },
-              ],
-            },
-            {
-              id: 'r16-0007',
-              number: '0007',
+              id: 'r16-0012',
+              number: '0012',
               comment: 'Cell Green Running Beacon (Y4) While Servo Auto Active',
               chain: [
                 { id: 'n16-m1-g', kind: 'instruction', opcode: 'LD', address: 'M1' },
@@ -2044,16 +2364,16 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               ],
             },
             {
-              id: 'r16-0007',
-              number: '0007',
+              id: 'r16-0013',
+              number: '0013',
               comment: 'Close Master Control Zone (MCR N0)',
               chain: [
                 { id: 'n16-mcr', kind: 'instruction', opcode: 'MCR', address: 'N0' },
               ],
             },
             {
-              id: 'r16-0008',
-              number: '0008',
+              id: 'r16-0014',
+              number: '0014',
               comment: 'Outside MC Zone: Safety Curtain Drop or Overload Fault Beacon (Y3)',
               chain: [
                 {
@@ -2103,7 +2423,11 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
         { address: 'Y4', tagName: 'Run_Green', description: 'Reactor Running Stack Beacon', pinBinding: 'Run_Stack_Green', dataType: 'BIT' },
         { address: 'D0', tagName: 'Lvl_Raw_AI', description: 'Live 12-bit Tank Level', pinBinding: 'Analog_Level_Raw', dataType: 'WORD' },
         { address: 'D10', tagName: 'Pump_DAC', description: 'Clamped Pump Reference', pinBinding: 'VFD_Speed_Reference', dataType: 'WORD' },
+        { address: 'D40', tagName: 'AI_Sample', description: 'RD3A Ch1 Sample Register', dataType: 'WORD' },
         { address: 'D50', tagName: 'Avg_Raw', description: '4-Sample Filtered Level', dataType: 'WORD' },
+        { address: 'D52', tagName: 'Avg_Pct', description: 'Filtered Level Percentage (0..100%)', dataType: 'WORD' },
+        { address: 'D54', tagName: 'PID_Raw_CV', description: 'Unclamped PID Control Output', dataType: 'WORD' },
+        { address: 'T0', tagName: 'Sample_Tmr', description: '200ms Rolling Filter Sample Timer', dataType: 'TIMER' },
       ],
       customInstructions: [],
       programBlocks: [
@@ -2134,48 +2458,61 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r17-0001',
               number: '0001',
-              comment: 'Read Analog Ch1 (RD3A K1 -> D40) & Shift Into 4-Sample Buffer D41..D44',
+              comment: 'Continuously Read Analog Ch1 (RD3A K1 -> D40)',
               chain: [
-                { id: 'n17-y0-rd', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n17-sm-rd', kind: 'instruction', opcode: 'SM_ON', address: 'SM400' },
                 { id: 'n17-rd3a', kind: 'instruction', opcode: 'RD3A', address: 'K1', operand2: 'D40' },
               ],
             },
             {
-              id: 'r17-0002',
+              id: 'r17-0001b',
               number: '0002',
-              comment: 'Rolling Filter: WSFR Sample Buffer (D40 -> D41..D44) on 1Hz Clock',
+              comment: 'Pre-Seed 4-Sample Filter Buffer D41..D44 on First Scan or Zero Init (FMOV)',
               chain: [
-                { id: 'n17-clk', kind: 'instruction', opcode: 'SM_CLK', address: 'SM412' },
+                { id: 'n17-eq-zero', kind: 'instruction', opcode: 'LD_EQ', address: 'D44', preset: 'K0' },
+                { id: 'n17-gt-zero', kind: 'instruction', opcode: 'LD_GT', address: 'D40', preset: 'K0' },
+                { id: 'n17-fmov-seed', kind: 'instruction', opcode: 'FMOV', address: 'D40', preset: 'K4', operand2: 'D41' },
+              ],
+            },
+            {
+              id: 'r17-0002',
+              number: '0003',
+              comment: 'Rolling 200ms Sample Clock (TON T0 K2) -> Shift D40 Into D41..D44 (WSFR)',
+              chain: [
+                { id: 'n17-t0-ni', kind: 'instruction', opcode: 'LDI', address: 'T0' },
+                { id: 'n17-t0', kind: 'instruction', opcode: 'TON', address: 'T0', preset: 'K2' },
                 { id: 'n17-wsfr', kind: 'instruction', opcode: 'WSFR', address: 'D40', preset: 'K4', operand2: 'D41' },
               ],
             },
             {
               id: 'r17-0003',
-              number: '0003',
-              comment: 'Compute Moving Average (MEAN D41 K4 -> D50) & Scale (SCL -> D52%)',
+              number: '0004',
+              comment: 'Compute 4-Sample Moving Average (MEAN D41 K4 -> D50) & Scale (SCL -> D52%)',
               chain: [
-                { id: 'n17-y0-m', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n17-sm-m', kind: 'instruction', opcode: 'SM_ON', address: 'SM400' },
                 { id: 'n17-mean', kind: 'instruction', opcode: 'MEAN', address: 'D41', preset: 'K4', operand2: 'D50' },
+                { id: 'n17-scl', kind: 'instruction', opcode: 'SCL', address: 'D50', preset: 'K100', operand2: 'K4000', operand3: 'D52' },
               ],
             },
             {
               id: 'r17-0004',
-              number: '0004',
-              comment: 'Scale Filtered Level to % & Run PID With Safe Flow Clamping (LIMIT 600..3600)',
+              number: '0005',
+              comment: 'Closed-Loop PID on Filtered Level D52 (60% SP) & Clamp Pump Flow (LIMIT 600..3600 -> D10) + WR3A',
               chain: [
                 { id: 'n17-y0-p', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n17-scl', kind: 'instruction', opcode: 'SCL', address: 'D50', preset: 'K100', operand2: 'K4000', operand3: 'D52' },
                 { id: 'n17-pid', kind: 'instruction', opcode: 'PID', address: 'D52', preset: 'K60', operand2: 'K220', operand3: 'D54' },
+                { id: 'n17-lim', kind: 'instruction', opcode: 'LIMIT', address: 'D54', preset: 'K600', operand2: 'K3600', operand3: 'D10' },
+                { id: 'n17-wr3a', kind: 'instruction', opcode: 'WR3A', address: 'K1', operand2: 'D10' },
               ],
             },
             {
               id: 'r17-0005',
-              number: '0005',
-              comment: 'Clamp Pump Output Command (LIMIT D54 K600 K3600 -> D10) & Write DAC WR3A',
+              number: '0006',
+              comment: 'Zero DAC Output Command (D10=0) When Pump Stopped',
               chain: [
-                { id: 'n17-y0-l2', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n17-lim', kind: 'instruction', opcode: 'LIMIT', address: 'D54', preset: 'K600', operand2: 'K3600', operand3: 'D10' },
-                { id: 'n17-wr3a', kind: 'instruction', opcode: 'WR3A', address: 'K1', operand2: 'D10' },
+                { id: 'n17-y0-off', kind: 'instruction', opcode: 'LDI', address: 'Y0' },
+                { id: 'n17-mov-z', kind: 'instruction', opcode: 'MOV', address: 'K0', operand2: 'D10' },
+                { id: 'n17-wr3a-z', kind: 'instruction', opcode: 'WR3A', address: 'K1', operand2: 'D10' },
               ],
             },
             {
@@ -2258,6 +2595,11 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
         { address: 'Y2', tagName: 'X_Shuttle', description: 'X-Bridge Pallet Shuttle', pinBinding: 'Gantry_X_Shuttle_Y2', dataType: 'BIT' },
         { address: 'Y3', tagName: 'Fault_Red', description: 'Cell Fault Beacon', pinBinding: 'Alarm_Stack_Red', dataType: 'BIT' },
         { address: 'Y4', tagName: 'Run_Green', description: 'Cell Green Running Beacon', pinBinding: 'Run_Stack_Green', dataType: 'BIT' },
+        { address: 'M0', tagName: 'Auto_Run', description: 'Palletizer Automatic Cycle Active', dataType: 'BIT' },
+        { address: 'M1', tagName: 'Step_Grip', description: 'Step 1: Z-Grip Part at Infeed', dataType: 'BIT' },
+        { address: 'M2', tagName: 'Step_Carry', description: 'Step 2: X-Traverse to Pallet', dataType: 'BIT' },
+        { address: 'T0', tagName: 'Vac_Dwell', description: '0.6s Vacuum Seal Settling Timer', dataType: 'TIMER' },
+        { address: 'T1', tagName: 'Drop_Dwell', description: '0.6s Pallet Drop Release Timer', dataType: 'TIMER' },
         { address: 'D10', tagName: 'Belt_Hz', description: 'Active Belt Frequency', pinBinding: 'VFD_Speed_Reference', dataType: 'WORD' },
         { address: 'D60', tagName: 'Recipe_Src', description: 'Active Pallet Recipe Speed', dataType: 'WORD' },
         { address: 'D70', tagName: 'FIFO_Head', description: 'Latest Crate Log FIFO[0]', dataType: 'WORD' },
@@ -2299,8 +2641,17 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               ],
             },
             {
-              id: 'r18-0002',
+              id: 'r18-0001b',
               number: '0002',
+              comment: 'Reset Gantry Sequence Steps (ZRST M1..M2) When Cycle Stops',
+              chain: [
+                { id: 'n18-m0-off', kind: 'instruction', opcode: 'LDI', address: 'M0' },
+                { id: 'n18-zrst-off', kind: 'instruction', opcode: 'ZRST', address: 'M1', operand2: 'M2' },
+              ],
+            },
+            {
+              id: 'r18-0002',
+              number: '0003',
               comment: 'Run Infeed Conveyor Y0 & Transfer Active Speed Recipe (BMOV D60 -> D10)',
               chain: [
                 { id: 'n18-m0-b', kind: 'instruction', opcode: 'LD', address: 'M0' },
@@ -2311,7 +2662,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             },
             {
               id: 'r18-0003',
-              number: '0003',
+              number: '0004',
               comment: 'Step 1: Grip Part at Infeed (X2 -> SET M1)',
               chain: [
                 { id: 'n18-m0-g', kind: 'instruction', opcode: 'LD', address: 'M0' },
@@ -2322,17 +2673,17 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             },
             {
               id: 'r18-0004',
-              number: '0004',
-              comment: 'Vacuum Dwell (TON T0 K6) -> Step 2 Traverse (SET M2)',
+              number: '0005',
+              comment: 'Vacuum Dwell & Return Clear (TON T0 K8) -> Step 2 Traverse (SET M2)',
               chain: [
                 { id: 'n18-m1-t', kind: 'instruction', opcode: 'LD', address: 'M1' },
-                { id: 'n18-t0', kind: 'instruction', opcode: 'TON', address: 'T0', preset: 'K6' },
+                { id: 'n18-t0', kind: 'instruction', opcode: 'TON', address: 'T0', preset: 'K8' },
                 { id: 'n18-set-m2', kind: 'instruction', opcode: 'SET', address: 'M2' },
               ],
             },
             {
               id: 'r18-0005',
-              number: '0005',
+              number: '0006',
               comment: 'Hold Vacuum Grip (Y1) During Steps M1/M2 While Auto Active',
               chain: [
                 {
@@ -2349,7 +2700,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             },
             {
               id: 'r18-0006',
-              number: '0006',
+              number: '0007',
               comment: 'Drive X-Shuttle (Y2) While Traverse Step M2 & Auto Active',
               chain: [
                 { id: 'n18-m0-x', kind: 'instruction', opcode: 'LD', address: 'M0' },
@@ -2359,7 +2710,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             },
             {
               id: 'r18-0007',
-              number: '0007',
+              number: '0008',
               comment: 'Drop Release Timer (TON T1 K6 -> ZRST M1..M2)',
               chain: [
                 { id: 'n18-m2-d', kind: 'instruction', opcode: 'LD', address: 'M2' },
@@ -2370,11 +2721,19 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             },
             {
               id: 'r18-0008',
-              number: '0008',
-              comment: 'Log Every Dropped Crate Into 4-Word FIFO Queue (X6 -> WSFR C0 -> D70)',
+              number: '0009',
+              comment: 'Count Placed Crates (LDP X6 -> CTU C0 K16)',
               chain: [
                 { id: 'n18-x6-c', kind: 'instruction', opcode: 'LDP', address: 'X6' },
                 { id: 'n18-c0', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K16' },
+              ],
+            },
+            {
+              id: 'r18-0008b',
+              number: '0010',
+              comment: 'Log Every Placed Crate Into 4-Word FIFO Queue (LDP X6 -> WSFR C0 K4 D70)',
+              chain: [
+                { id: 'n18-x6-w', kind: 'instruction', opcode: 'LDP', address: 'X6' },
                 { id: 'n18-wsfr', kind: 'instruction', opcode: 'WSFR', address: 'C0', preset: 'K4', operand2: 'D70' },
               ],
             },
@@ -2418,10 +2777,12 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
       name: '19_Jam_Watchdog_TONR_ZoneCompare.plcproj',
       plcModelId: 'fx5u-32mr-es',
       factoryExtensionId: 'sorting-dosing-plant',
-      labels: cloneLabels([
+      labels: sortingDosingLabels([
         { address: 'T3', tagName: 'Jam_Accum', description: 'Retentive Sensor Dwell Jam Timer', dataType: 'TIMER' },
         { address: 'M3', tagName: 'Jam_Fault', description: 'Latched Conveyor Jam Condition', dataType: 'BIT' },
-        { address: 'M31', tagName: 'VFD_In_Band', description: 'VFD Frequency Within 15-35 Hz Band', dataType: 'BIT' },
+        { address: 'M20', tagName: 'VFD_OverHz', description: 'CMP Overspeed (>35 Hz) Alarm Flag', dataType: 'BIT' },
+        { address: 'M31', tagName: 'VFD_In_Band', description: 'ZCP Frequency Within 15-35 Hz Band', dataType: 'BIT' },
+        { address: 'C0', tagName: 'Sorted_Count', description: 'Good Exiting Tote Counter', dataType: 'COUNTER' },
       ]),
       customInstructions: [],
       programBlocks: [
@@ -2469,8 +2830,17 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               ],
             },
             {
-              id: 'r19-0003',
+              id: 'r19-0002b',
               number: '0003',
+              comment: 'Set Nominal 30.0 Hz Conveyor Speed Reference (D10=K3000) While Running',
+              chain: [
+                { id: 'n19-y0-spd', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n19-mov-spd', kind: 'instruction', opcode: 'MOV', address: 'K3000', operand2: 'D10' },
+              ],
+            },
+            {
+              id: 'r19-0003',
+              number: '0004',
               comment: 'Retentive Watchdog TONR T3 K50 — Accumulates Stall Under Sensor A (X2)',
               chain: [
                 { id: 'n19-y0-j', kind: 'instruction', opcode: 'LD', address: 'Y0' },
@@ -2481,7 +2851,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             },
             {
               id: 'r19-0004',
-              number: '0004',
+              number: '0005',
               comment: 'Clear Retentive Jam Watchdog T3 When Tote Passes Cleanly (LDF X2)',
               chain: [
                 { id: 'n19-x2-f', kind: 'instruction', opcode: 'LDF', address: 'X2' },
@@ -2490,16 +2860,17 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             },
             {
               id: 'r19-0005',
-              number: '0005',
-              comment: 'Zone Compare VFD Speed Window (1500..3500 -> M30..M32)',
+              number: '0006',
+              comment: 'Zone Compare VFD Speed Window (1500..3500 -> M30..M32) & Overspeed Check (CMP D10 > 3500 -> M20)',
               chain: [
-                { id: 'n19-y0-z', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n19-sm-z', kind: 'instruction', opcode: 'SM_ON', address: 'SM400' },
                 { id: 'n19-zcp', kind: 'instruction', opcode: 'ZCP', address: 'K1500', preset: 'K3500', operand2: 'D10', operand3: 'M30' },
+                { id: 'n19-cmp', kind: 'instruction', opcode: 'CMP', address: 'D10', operand2: 'K3500', operand3: 'M20' },
               ],
             },
             {
               id: 'r19-0006',
-              number: '0006',
+              number: '0007',
               comment: 'Station A Liquid Dosing Valve (Y1)',
               chain: [
                 { id: 'n19-y0-d', kind: 'instruction', opcode: 'LD', address: 'Y0' },
@@ -2509,7 +2880,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             },
             {
               id: 'r19-0007',
-              number: '0007',
+              number: '0008',
               comment: 'Station B Pneumatic Reject Sorter (Y2)',
               chain: [
                 { id: 'n19-y0-s', kind: 'instruction', opcode: 'LD', address: 'Y0' },
@@ -2519,7 +2890,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             },
             {
               id: 'r19-0008',
-              number: '0008',
+              number: '0009',
               comment: 'Count Good Exiting Totes (LDP X6 -> CTU C0 K10)',
               chain: [
                 { id: 'n19-x6-c', kind: 'instruction', opcode: 'LDP', address: 'X6' },
@@ -2528,23 +2899,25 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             },
             {
               id: 'r19-0009',
-              number: '0009',
-              comment: 'Green Run Stack Beacon (Y4)',
+              number: '0010',
+              comment: 'Green Run Stack Beacon (Y4) Confirmed Inside ZCP Speed Band (M31)',
               chain: [
                 { id: 'n19-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n19-m31-g', kind: 'instruction', opcode: 'LD', address: 'M31' },
                 { id: 'n19-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
               ],
             },
             {
               id: 'r19-0010',
-              number: '0010',
-              comment: 'Stack Red Fault Lamp on Jam (M3) or Thermal Overload (X5)',
+              number: '0011',
+              comment: 'Stack Red Fault Lamp on Jam (M3), Overspeed (M20) or Thermal Overload (X5)',
               chain: [
                 {
                   id: 'par-19-flt',
                   kind: 'parallel',
                   branches: [
                     [{ id: 'n19-m3-a', kind: 'instruction', opcode: 'LD', address: 'M3' }],
+                    [{ id: 'n19-m20-a', kind: 'instruction', opcode: 'LD', address: 'M20' }],
                     [{ id: 'n19-x5-a', kind: 'instruction', opcode: 'LD', address: 'X5' }],
                   ],
                 },
@@ -2568,7 +2941,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
     factoryName: 'Bottling & Cap Inspection Line 3D',
     plcModelId: 'fx5u-32mr-es',
     summary: 'Full 3-program-block FX5U architecture (MAIN_OB1, ANALOG_HSC, ETH_TELEMETRY) integrating high-speed pulse density, register block transfers, bitwise packing, CC-Link IE, and TCP socket telemetry.',
-    featuredOpcodes: ['BMOV', 'FMOV', 'WOR', 'CCLINK', 'SPSOCSND'],
+    featuredOpcodes: ['SPD', 'FMOV', 'WOR', 'CCLINK', 'SPSOCSND'],
     buildProject: () => ({
       name: '20_Smart_Factory_Cell_Ethernet.plcproj',
       plcModelId: 'fx5u-32mr-es',
@@ -2590,6 +2963,8 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
         { address: 'D20', tagName: 'Eth_Tx_Buf', description: 'Ethernet Socket TX Word 0', dataType: 'WORD' },
         { address: 'D30', tagName: 'Line_Rate', description: 'High-Speed Exit Rate', dataType: 'WORD' },
         { address: 'D40', tagName: 'CCLink_Out', description: 'CC-Link IE Remote Data', dataType: 'WORD' },
+        { address: 'T0', tagName: 'Fill_Dwell', description: '0.3s Fill Nozzle Centering Timer', dataType: 'TIMER' },
+        { address: 'T1', tagName: 'Reject_Hold', description: '0.4s Diverter Off-Delay Timer', dataType: 'TIMER' },
         { address: 'C0', tagName: 'Good_Qty', description: 'Total Bottled Count', dataType: 'COUNTER' },
         { address: 'C1', tagName: 'Reject_Qty', description: 'Total Missing Cap Rejects', dataType: 'COUNTER' },
       ],
@@ -2724,7 +3099,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               comment: 'Pack Machine Status Word with Bitwise Mask (WOR D10 H0100 -> D20)',
               chain: [
                 { id: 'n20-y0-w', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n20-wor', kind: 'instruction', opcode: 'WOR', address: 'D10', preset: 'H0100', operand2: 'H0100', operand3: 'D20' },
+                { id: 'n20-wor', kind: 'instruction', opcode: 'WOR', address: 'D10', operand2: 'H0100', operand3: 'D20' },
               ],
             },
             {
@@ -2739,9 +3114,10 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r20-e-0002',
               number: '0002',
-              comment: 'Cyclic Remote Station Exchange on CC-Link IE Field Basic',
+              comment: 'Stage Good Production Tally Into D40 & Exchange Over CC-Link IE Field Basic',
               chain: [
                 { id: 'n20-y0-cc', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n20-mov-cc', kind: 'instruction', opcode: 'MOV', address: 'C0', operand2: 'D40' },
                 { id: 'n20-cclink', kind: 'instruction', opcode: 'CCLINK', address: 'D40', preset: 'K1', operand2: 'D50' },
               ],
             },

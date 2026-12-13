@@ -61,13 +61,6 @@ export const DEFAULT_LABELS: SymbolicLabel[] = [
     dataType: 'BIT',
   },
   {
-    address: 'X7',
-    tagName: 'Tank_Low_Lvl',
-    description: 'Dosing Tank Low Level Float Switch',
-    pinBinding: 'Tank_Level_Low',
-    dataType: 'BIT',
-  },
-  {
     address: 'Y0',
     tagName: 'Motor_M1',
     description: 'Main Conveyor Belt Drive Motor Contactor',

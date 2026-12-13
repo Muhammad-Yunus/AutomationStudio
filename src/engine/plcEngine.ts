@@ -281,6 +281,7 @@ export class PlcRuntimeEngine {
   private pidPrevErrors: Record<string, number> = {};
   private mcZoneEnabled = true;
   private haltedThisScan = false;
+  private simTimeMs = 0;
   private safetyAddresses: string[] = ['X1', 'X4'];
   private faultAddresses: string[] = ['Y3', 'Q0.3'];
 
@@ -295,7 +296,7 @@ export class PlcRuntimeEngine {
     faultAddresses?: string[];
     defaultSpeedReg?: string;
   }): void {
-    if (params.safetyAddresses && params.safetyAddresses.length > 0) {
+    if (params.safetyAddresses !== undefined) {
       this.safetyAddresses = params.safetyAddresses.map((s) => s.trim().toUpperCase());
       for (const addr of this.safetyAddresses) {
         if (this.bits[addr] === undefined) {
@@ -303,7 +304,7 @@ export class PlcRuntimeEngine {
         }
       }
     }
-    if (params.faultAddresses && params.faultAddresses.length > 0) {
+    if (params.faultAddresses !== undefined) {
       this.faultAddresses = params.faultAddresses.map((s) => s.trim().toUpperCase());
     }
     if (params.defaultSpeedReg) {
@@ -332,6 +333,7 @@ export class PlcRuntimeEngine {
 
   public reset(): void {
     this.scanCount = 0;
+    this.simTimeMs = 0;
     this.commsActive = false;
     const nextBits: Record<string, boolean> = { SM400: true };
     for (const addr of this.safetyAddresses) {
@@ -409,9 +411,10 @@ export class PlcRuntimeEngine {
 
     const t0 = performance.now();
     this.scanCount++;
+    this.simTimeMs += clampedDt;
 
     // Update FX5U Special Relays (SM) & Special Registers (SD)
-    const nowMs = Date.now();
+    const nowMs = this.simTimeMs;
     this.bits['SM400'] = true;
     this.bits['SM401'] = false;
     this.bits['SM402'] = this.scanCount === 1;

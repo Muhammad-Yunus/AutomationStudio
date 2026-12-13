@@ -163,14 +163,28 @@ export default function App() {
   }, [activeFactoryExt, project.labels, activeProfile]);
 
   useEffect(() => {
-    const stopAddr = tagMap['Plant_Stop_PB'] || activeProfile.inputPins[1]?.address || 'X1';
-    const estopAddr = tagMap['Safety_EStop_Loop'] || activeProfile.inputPins[4]?.address || 'X4';
+    const safetyAddresses: string[] = [];
+    for (const io of activeFactoryExt.ioTags) {
+      if (io.direction !== 'SENSOR_OUT_TO_PLC_IN') continue;
+      const descLower = `${io.tag} ${io.description}`.toLowerCase();
+      if (
+        io.tag === 'Plant_Stop_PB' ||
+        io.tag === 'Safety_EStop_Loop' ||
+        /\(nc\)|e-stop|estop|normally closed/.test(descLower)
+      ) {
+        const addr = tagMap[io.tag];
+        if (addr) safetyAddresses.push(addr);
+      }
+    }
+    const faultAddresses: string[] = [];
+    if (tagMap['Alarm_Stack_Red']) faultAddresses.push(tagMap['Alarm_Stack_Red']);
+
     engineRef.current.configureIoAddresses({
-      safetyAddresses: [stopAddr, estopAddr],
-      faultAddresses: [tagMap['Alarm_Stack_Red'] || activeProfile.outputPins[3]?.address || 'Y3'],
+      safetyAddresses,
+      faultAddresses,
       defaultSpeedReg: tagMap['VFD_Speed_Reference'] || `${activeProfile.registerPrefix}10`,
     });
-  }, [tagMap, activeProfile]);
+  }, [activeFactoryExt, tagMap, activeProfile]);
 
   // Cyclic PLC scan loop (runs every 35ms when monitoring/running)
   useEffect(() => {
@@ -313,6 +327,33 @@ export default function App() {
     [customProfiles]
   );
 
+  const handleDirectInputAction = useCallback(
+    (address: string, mode: 'momentary_no' | 'momentary_nc' | 'toggle', pressed: boolean) => {
+      const norm = address.trim().toUpperCase();
+      if (mode === 'toggle') {
+        if (pressed) handleToggleInputBit(norm);
+        return;
+      }
+      if (mode === 'momentary_nc') {
+        if (pressed) {
+          engineRef.current.setInputBit(norm, false, true);
+        } else {
+          engineRef.current.clearForce(norm);
+          engineRef.current.setInputBit(norm, true, false);
+        }
+      } else {
+        if (pressed) {
+          engineRef.current.setInputBit(norm, true, true);
+        } else {
+          engineRef.current.clearForce(norm);
+          engineRef.current.setInputBit(norm, false, false);
+        }
+      }
+      setSnapshot(engineRef.current.getSnapshot());
+    },
+    [handleToggleInputBit]
+  );
+
   const handleApplyCopilotProposal = useCallback(
     (proposal: CopilotProposal) => {
       let nextFactoryId = project.factoryExtensionId;
@@ -322,8 +363,12 @@ export default function App() {
         registerFactoryExtension(built);
         nextFactoryId = built.id;
         setCustomFactoryVersion((v) => v + 1);
-      } else if (proposal.factoryExtensionId && proposal.factoryExtensionId !== 'custom') {
-        const existing = listFactoryExtensions().find((e) => e.id === proposal.factoryExtensionId);
+      } else if (proposal.factoryExtensionId && proposal.factoryExtensionId.trim().toLowerCase() !== 'custom') {
+        const wanted = proposal.factoryExtensionId.trim().toLowerCase();
+        const exts = listFactoryExtensions();
+        const existing =
+          exts.find((e) => e.id.toLowerCase() === wanted) ||
+          exts.find((e) => wanted.startsWith(e.id.toLowerCase()) || e.name.toLowerCase() === wanted);
         if (existing) nextFactoryId = existing.id;
       }
 
@@ -342,13 +387,34 @@ export default function App() {
       };
 
       const targetExt = getFactoryExtensionById(nextFactoryId);
+      const nextSafety: string[] = [];
+      for (const io of targetExt.ioTags) {
+        if (io.direction !== 'SENSOR_OUT_TO_PLC_IN') continue;
+        const descLower = `${io.tag} ${io.description}`.toLowerCase();
+        if (
+          io.tag === 'Plant_Stop_PB' ||
+          io.tag === 'Safety_EStop_Loop' ||
+          /\(nc\)|e-stop|estop|normally closed/.test(descLower)
+        ) {
+          const bound = nextLabels.find((l) => l.pinBinding === io.tag);
+          nextSafety.push(bound ? bound.address.toUpperCase() : io.defaultAddress);
+        }
+      }
+
+      engineRef.current.configureIoAddresses({
+        safetyAddresses: nextSafety,
+        faultAddresses: [],
+        defaultSpeedReg: `${activeProfile.registerPrefix}10`,
+      });
+      engineRef.current.reset();
+
       setProject(nextProject);
       setActiveBlockId(nextBlocks[0]?.id || '');
       setSelectedRungId(nextBlocks[0]?.rungs[0]?.id || null);
       setSelectedNodeId(null);
       setFactoryCamPreset(targetExt.cameraPresets[0]?.id || 'plant');
       setFactoryPresetTick((t) => t + 1);
-      engineRef.current.reset();
+      setTelemetry({ sortedCount: 0, rejectedCount: 0, dosedCount: 0, activeItems: 0, conveyorSpeedHz: 0 });
       setSnapshot(engineRef.current.getSnapshot());
       setDiagnostics(verifyLadderProgram(nextBlocks, activeProfile, nextProject.customInstructions));
       setResetPlantTrigger((t) => t + 1);
@@ -1353,38 +1419,54 @@ export default function App() {
           <div className="h-5 w-px bg-[#E2E8F0] mx-0.5 hidden sm:block" />
 
           {/* Direct Plant Controls (dynamically bound to active PLC Start/Stop addresses) */}
-          <button
-            type="button"
-            onClick={() => handleMomentaryPush(tagMap['Plant_Start_PB'] || 'X0')}
-            title={`Momentary NO Start Pushbutton (${tagMap['Plant_Start_PB'] || 'X0'}: 0=Idle, 1=Pressed)`}
-            className="px-2.5 py-1 text-xs font-semibold rounded bg-[#16A34A] hover:bg-[#15803D] text-white inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-          >
-            <Play className="w-3 h-3 fill-current" />
-            Start ({tagMap['Plant_Start_PB'] || 'X0'})
-          </button>
+          {(() => {
+            const firstInputTag = activeFactoryExt.ioTags.find((t) => t.direction === 'SENSOR_OUT_TO_PLC_IN');
+            const primaryStartAddr =
+              tagMap['Plant_Start_PB'] ||
+              (firstInputTag ? tagMap[firstInputTag.tag] || firstInputTag.defaultAddress : 'X0');
+            const stopAddr = tagMap['Plant_Stop_PB'];
+            const isDiscreteOnly = activeFactoryExt.compatibleDriver.includes('Knowledge Graph');
+            return (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleMomentaryPush(primaryStartAddr)}
+                  title={`Momentary NO Pushbutton (${primaryStartAddr}: 0=Idle, 1=Pressed)`}
+                  className="px-2.5 py-1 text-xs font-semibold rounded bg-[#16A34A] hover:bg-[#15803D] text-white inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                >
+                  <Play className="w-3 h-3 fill-current" />
+                  {isDiscreteOnly ? `Push (${primaryStartAddr})` : `Start (${primaryStartAddr})`}
+                </button>
 
-          <button
-            type="button"
-            onClick={() => handleMomentaryNcPush(tagMap['Plant_Stop_PB'] || 'X1')}
-            title={`Momentary NC Stop Pushbutton (${tagMap['Plant_Stop_PB'] || 'X1'}: 1=Idle, 0=Pressed)`}
-            className={`px-2.5 py-1 text-xs font-semibold rounded text-white inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
-              snapshot.bits[tagMap['Plant_Stop_PB'] || 'X1'] === false
-                ? 'bg-[#991B1B] ring-2 ring-[#FCA5A5]'
-                : 'bg-[#DC2626] hover:bg-[#B91C1C]'
-            }`}
-          >
-            <Square className="w-3 h-3 fill-current" />
-            Stop ({tagMap['Plant_Stop_PB'] || 'X1'} NC)
-          </button>
+                {stopAddr && (
+                  <button
+                    type="button"
+                    onClick={() => handleMomentaryNcPush(stopAddr)}
+                    title={`Momentary NC Stop Pushbutton (${stopAddr}: 1=Idle, 0=Pressed)`}
+                    className={`px-2.5 py-1 text-xs font-semibold rounded text-white inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
+                      snapshot.bits[stopAddr] === false
+                        ? 'bg-[#991B1B] ring-2 ring-[#FCA5A5]'
+                        : 'bg-[#DC2626] hover:bg-[#B91C1C]'
+                    }`}
+                  >
+                    <Square className="w-3 h-3 fill-current" />
+                    Stop ({stopAddr} NC)
+                  </button>
+                )}
 
-          <button
-            type="button"
-            onClick={() => setSpawnTrigger((t) => t + 1)}
-            className="px-2.5 py-1 text-xs font-semibold rounded bg-[#F59E0B] hover:bg-[#D97706] text-white inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-          >
-            <Plus className="w-3 h-3" />
-            Box
-          </button>
+                {!isDiscreteOnly && (
+                  <button
+                    type="button"
+                    onClick={() => setSpawnTrigger((t) => t + 1)}
+                    className="px-2.5 py-1 text-xs font-semibold rounded bg-[#F59E0B] hover:bg-[#D97706] text-white inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    Box
+                  </button>
+                )}
+              </>
+            );
+          })()}
 
           <div className="h-5 w-px bg-[#E2E8F0] mx-0.5 hidden md:block" />
 
@@ -1877,47 +1959,54 @@ export default function App() {
                 {/* Factory Plant 3D */}
                 {view3DMode !== 'plc' && (
                   <div className="flex-1 relative min-h-[140px] border-b border-[#E2E8F0]">
-                    {/* Top-left Factory HUD pill */}
+                    {/* Top-left Factory HUD */}
                     <div className="absolute top-2 left-2 z-10 flex items-center gap-2 px-2.5 py-1 rounded bg-white/90 border border-[#CBD5E1] text-[11px] shadow-sm">
                       <span className="font-semibold text-[#0F172A]">{activeFactoryExt.title}</span>
                       <span className="font-mono font-bold text-[#0265B8] tabular-nums">
-                        {project.factoryExtensionId === 'process-tank-pid' ? 'Level' : 'Count'}: {telemetry.sortedCount}
-                        {project.factoryExtensionId === 'process-tank-pid' ? '%' : ''}
+                        {activeFactoryExt.compatibleDriver.includes('Knowledge Graph')
+                          ? `Active: ${telemetry.sortedCount}/${telemetry.dosedCount}`
+                          : `${project.factoryExtensionId === 'process-tank-pid' ? 'Level' : 'Count'}: ${telemetry.sortedCount}${project.factoryExtensionId === 'process-tank-pid' ? '%' : ''}`}
                       </span>
-                      <span className="hidden sm:inline font-mono text-[#64748B] tabular-nums">
-                        {telemetry.conveyorSpeedHz}Hz
-                      </span>
+                      {!activeFactoryExt.compatibleDriver.includes('Knowledge Graph') && (
+                        <span className="hidden sm:inline font-mono text-[#64748B] tabular-nums">
+                          {telemetry.conveyorSpeedHz}Hz
+                        </span>
+                      )}
                     </div>
 
                     {/* Top-right Quick Safety, Fault & Reset Controls */}
                     <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleInputBit(tagMap['Safety_EStop_Loop'] || 'X4')}
-                        title={`Toggle Safety E-Stop Loop (${tagMap['Safety_EStop_Loop'] || 'X4'}: 1=Safe/OK, 0=Tripped)`}
-                        className={`px-2 py-1 rounded text-[10px] font-mono font-semibold border cursor-pointer transition-colors ${
-                          snapshot.bits[tagMap['Safety_EStop_Loop'] || 'X4'] !== false
-                            ? 'bg-white/90 text-[#15803D] border-[#86EFAC] hover:bg-[#F0FDF4]'
-                            : 'bg-[#DC2626] text-white border-[#B91C1C] animate-pulse'
-                        }`}
-                      >
-                        {snapshot.bits[tagMap['Safety_EStop_Loop'] || 'X4'] !== false
-                          ? `E-Stop OK (${tagMap['Safety_EStop_Loop'] || 'X4'})`
-                          : `E-STOP TRIP (${tagMap['Safety_EStop_Loop'] || 'X4'})`}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleInputBit(tagMap['Motor_M1_OL_Fault'] || 'X5')}
-                        title={`Toggle Thermal Overload Fault (${tagMap['Motor_M1_OL_Fault'] || 'X5'}: 0=Healthy, 1=Trip)`}
-                        className={`px-2 py-1 rounded text-[10px] font-mono font-semibold border cursor-pointer ${
-                          snapshot.bits[tagMap['Motor_M1_OL_Fault'] || 'X5']
-                            ? 'bg-[#DC2626] text-white border-[#B91C1C]'
-                            : 'bg-white/90 text-[#475569] border-[#CBD5E1] hover:bg-[#F8FAFC]'
-                        }`}
-                      >
-                        <AlertTriangle className="w-3 h-3 inline mr-1" />
-                        OL {tagMap['Motor_M1_OL_Fault'] || 'X5'}
-                      </button>
+                      {tagMap['Safety_EStop_Loop'] && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleInputBit(tagMap['Safety_EStop_Loop'])}
+                          title={`Toggle Safety E-Stop Loop (${tagMap['Safety_EStop_Loop']}: 1=Safe/OK, 0=Tripped)`}
+                          className={`px-2 py-1 rounded text-[10px] font-mono font-semibold border cursor-pointer transition-colors ${
+                            snapshot.bits[tagMap['Safety_EStop_Loop']] !== false
+                              ? 'bg-white/90 text-[#15803D] border-[#86EFAC] hover:bg-[#F0FDF4]'
+                              : 'bg-[#DC2626] text-white border-[#B91C1C]'
+                          }`}
+                        >
+                          {snapshot.bits[tagMap['Safety_EStop_Loop']] !== false
+                            ? `E-Stop OK (${tagMap['Safety_EStop_Loop']})`
+                            : `E-STOP TRIP (${tagMap['Safety_EStop_Loop']})`}
+                        </button>
+                      )}
+                      {tagMap['Motor_M1_OL_Fault'] && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleInputBit(tagMap['Motor_M1_OL_Fault'])}
+                          title={`Toggle Thermal Overload Fault (${tagMap['Motor_M1_OL_Fault']}: 0=Healthy, 1=Trip)`}
+                          className={`px-2 py-1 rounded text-[10px] font-mono font-semibold border cursor-pointer ${
+                            snapshot.bits[tagMap['Motor_M1_OL_Fault']]
+                              ? 'bg-[#DC2626] text-white border-[#B91C1C]'
+                              : 'bg-white/90 text-[#475569] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                          }`}
+                        >
+                          <AlertTriangle className="w-3 h-3 inline mr-1" />
+                          OL {tagMap['Motor_M1_OL_Fault']}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setResetPlantTrigger((t) => t + 1)}
@@ -1937,6 +2026,7 @@ export default function App() {
                       spawnTrigger={spawnTrigger}
                       resetTrigger={resetPlantTrigger}
                       onSensorUpdate={handleSensorUpdate}
+                      onDirectInputAction={handleDirectInputAction}
                       onAnalogUpdate={handleAnalogUpdate}
                       onTelemetryUpdate={setTelemetry}
                     />

@@ -333,11 +333,31 @@ export const PICK_PLACE_PLANT: FactoryPlantExtension = {
         stackRedMat.emissiveIntensity = alarmOn && flash ? 2.1 : 0;
         vacuumOnMat.emissiveIntensity = vacOn ? 1.7 : 0.15;
 
+        // Drop any held crate as soon as vacuum releases while over pallet (before shuttle retreats)
+        if (heldCrate && !vacOn) {
+          const dropped = heldCrate;
+          heldCrate = null;
+          dropped.picked = false;
+          if (dropped.x > 1.35 || shuttleX > 1.55) {
+            dropped.placed = true;
+            const slotInLayer = placedCount % 4;
+            const tier = Math.floor(placedCount / 4) % 2;
+            dropped.x = 1.75 + (slotInLayer % 2) * 0.88;
+            dropped.z = slotInLayer < 2 ? -0.44 : 0.44;
+            dropped.y = 0.72 + tier * 0.39;
+            placedCount++;
+            placeSensorHold = 0.25;
+          } else {
+            dropped.y = 1.24;
+          }
+          dropped.mesh.position.set(dropped.x, dropped.y, dropped.z);
+        }
+
         const targetX = goPallet ? 2.2 : -1.1;
         shuttleX += (targetX - shuttleX) * Math.min(1, dtSec * 4.6);
         shuttleGroup.position.x = shuttleX;
 
-        const targetZExt = vacOn && (Math.abs(shuttleX - -1.1) < 0.25 || Math.abs(shuttleX - 2.2) < 0.25) ? 0.62 : 0;
+        const targetZExt = vacOn && (Math.abs(shuttleX - -1.1) < 0.35 || shuttleX > 1.75) ? 0.62 : 0;
         zExt += (targetZExt - zExt) * Math.min(1, dtSec * 6.5);
         zMastGroup.position.y = -zExt;
 
@@ -368,18 +388,6 @@ export const PICK_PLACE_PLANT: FactoryPlantExtension = {
             c.x = shuttleX;
             c.y = 1.72 - zExt;
             c.z = 0;
-            if (!vacOn && overPallet) {
-              heldCrate = null;
-              c.picked = false;
-              c.placed = true;
-              const slotInLayer = placedCount % 4;
-              const tier = Math.floor(placedCount / 4) % 2;
-              c.x = 1.75 + (slotInLayer % 2) * 0.88;
-              c.z = slotInLayer < 2 ? -0.44 : 0.44;
-              c.y = 0.72 + tier * 0.39;
-              placedCount++;
-              placeSensorHold = 0.25;
-            }
           } else {
             if (beltOn && c.x < -1.1) {
               const blocked = crates.some(

@@ -194,16 +194,23 @@ export const ROTARY_INDEX_PLANT: FactoryPlantExtension = {
     let exitHoldTimer = 0;
     let spawnCooldown = 0;
     let elapsed = 0;
+    let prevD34 = 0;
+    let servoWrapTurns = 0;
+    let servoAngleMode = false;
 
     const addPartAtFront = () => {
       if (parts.filter((p) => !p.ejected).length >= 5) return;
-      // Front loading angle is PI/2 (z = +1.08)
-      const relAngle = Math.PI / 2 - tableAngle;
+      // Snap to nearest unoccupied 60-deg fixture nest near front loading zone (PI/2 = 90 deg, preferring 2*PI/3 -> Press at PI)
+      const desiredWorld = (Math.PI * 2) / 3;
+      const desiredRel = desiredWorld - tableAngle;
+      const quantizedIdx = Math.round(desiredRel / (Math.PI / 3));
+      const relAngle = quantizedIdx * (Math.PI / 3);
       const busy = parts.some(
-        (p) => !p.ejected && Math.abs(Math.atan2(Math.sin(p.stationAngle - relAngle), Math.cos(p.stationAngle - relAngle))) < 0.45
+        (p) => !p.ejected && Math.abs(Math.atan2(Math.sin(p.stationAngle - relAngle), Math.cos(p.stationAngle - relAngle))) < 0.35
       );
       if (busy) return;
 
+      const worldAng = relAngle + tableAngle;
       const g = new THREE.Group();
       const basePuck = new THREE.Mesh(puckGeo, steelMat);
       basePuck.castShadow = true;
@@ -211,6 +218,7 @@ export const ROTARY_INDEX_PLANT: FactoryPlantExtension = {
       const cap = new THREE.Mesh(capGeo, capMat);
       cap.position.y = 0.085;
       g.add(basePuck, cap);
+      g.position.set(Math.cos(worldAng) * 1.08, 0.99, Math.sin(worldAng) * 1.08);
       group.add(g);
       parts.push({
         mesh: g,
@@ -219,9 +227,9 @@ export const ROTARY_INDEX_PLANT: FactoryPlantExtension = {
         stamped: false,
         ejected: false,
         counted: false,
-        x: 0,
+        x: Math.cos(worldAng) * 1.08,
         y: 0.99,
-        z: 1.08,
+        z: Math.sin(worldAng) * 1.08,
         vx: 0,
         vy: 0,
         vz: 0,
@@ -241,6 +249,10 @@ export const ROTARY_INDEX_PLANT: FactoryPlantExtension = {
       ejectedTotal = 0;
       stampedTotal = 0;
       exitHoldTimer = 0;
+      spawnCooldown = 0;
+      prevD34 = 0;
+      servoWrapTurns = 0;
+      servoAngleMode = false;
       addPartAtFront();
     };
 
@@ -261,6 +273,7 @@ export const ROTARY_INDEX_PLANT: FactoryPlantExtension = {
         const pressLsAddr = tagMap['Press_Down_LS'] || 'X3';
         const exitAddr = tagMap['Part_Eject_Count'] || 'X6';
         const speedAddr = tagMap['VFD_Speed_Reference'] || 'D10';
+        const servoPosAddr = tagMap['Servo_Pos_Target'] || 'D34';
 
         const rotOn = plcRunning && Boolean(plcOutputs[rotAddr]);
         const pressOn = plcRunning && Boolean(plcOutputs[pressAddr]);
@@ -269,12 +282,33 @@ export const ROTARY_INDEX_PLANT: FactoryPlantExtension = {
         const greenOn = plcRunning && Boolean(plcOutputs[greenAddr]);
 
         const rawHz = plcRegisters[speedAddr] ?? 3000;
+        const rawD34 = plcRegisters[servoPosAddr] ?? 0;
         const angVel = rotOn ? 1.15 * THREE.MathUtils.clamp(rawHz / 3000, 0.3, 2.0) : 0;
 
-        if (rotOn) {
+        if (rawD34 !== prevD34) {
+          if (prevD34 >= 2700 && rawD34 < 600) {
+            servoWrapTurns++;
+          }
+          servoAngleMode = true;
+          prevD34 = rawD34;
+        }
+
+        if (servoAngleMode) {
+          const targetAngle = servoWrapTurns * Math.PI * 2 + (rawD34 / 3600) * Math.PI * 2;
+          const diff = targetAngle - tableAngle;
+          const maxStep = Math.max(1.8, angVel * 1.4) * dtSec;
+          if (Math.abs(diff) <= maxStep) {
+            tableAngle = targetAngle;
+          } else {
+            tableAngle += Math.sign(diff) * maxStep;
+          }
+        } else if (rotOn) {
           tableAngle += angVel * dtSec;
+        }
+
+        if (rotOn) {
           spawnCooldown += dtSec;
-          if (spawnCooldown > 1.6) {
+          if (spawnCooldown > 1.05) {
             spawnCooldown = 0;
             addPartAtFront();
           }
@@ -299,7 +333,7 @@ export const ROTARY_INDEX_PLANT: FactoryPlantExtension = {
             p.y = 0.99;
 
             // Press zone near (-1.08, 0)
-            if (Math.hypot(p.x + 1.08, p.z) < 0.32) {
+            if (Math.hypot(p.x + 1.08, p.z) < 0.34) {
               partAtPress = true;
               if (pressDown && !p.stamped) {
                 p.stamped = true;
@@ -309,7 +343,7 @@ export const ROTARY_INDEX_PLANT: FactoryPlantExtension = {
             }
 
             // Eject zone near (+1.08, 0)
-            if (ejectStroke > 0.38 && Math.hypot(p.x - 1.08, p.z) < 0.36) {
+            if (ejectStroke > 0.36 && Math.hypot(p.x - 1.08, p.z) < 0.38) {
               p.ejected = true;
               p.vx = 2.2;
               p.vy = 0.3;
