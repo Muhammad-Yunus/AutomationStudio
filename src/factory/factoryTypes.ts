@@ -12,6 +12,7 @@ export interface FactoryIoTagSpec {
   direction: 'SENSOR_OUT_TO_PLC_IN' | 'PLC_OUT_TO_ACTUATOR_IN' | 'PLC_REG_TO_DRIVE';
   defaultAddress: string;
   description: string;
+  normallyClosed?: boolean;
 }
 
 export interface FactoryPlantTelemetry {

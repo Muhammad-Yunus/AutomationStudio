@@ -64,9 +64,20 @@ interface AiCopilotModalProps {
 }
 
 const VALID_OPCODES = new Set(INSTRUCTION_LIBRARY.map((m) => m.opcode));
+const CONTACT_ALIAS_MAP: Record<string, InstructionOpcode> = {
+  AND: 'LD',
+  OR: 'LD',
+  ANI: 'LDI',
+  ORI: 'LDI',
+  ANDP: 'LDP',
+  ORP: 'LDP',
+  ANDF: 'LDF',
+  ORF: 'LDF',
+};
 
 function normalizeInstruction(raw: Record<string, unknown>, seed: string): LadderInstructionNode {
-  const rawOp = String(raw.opcode || 'LD').trim().toUpperCase() as InstructionOpcode;
+  const rawStr = String(raw.opcode || 'LD').trim().toUpperCase();
+  const rawOp = (CONTACT_ALIAS_MAP[rawStr] || rawStr) as InstructionOpcode;
   const opcode: InstructionOpcode = VALID_OPCODES.has(rawOp) ? rawOp : 'LD';
   const address = String(raw.address || 'X0').trim().toUpperCase();
   const node: LadderInstructionNode = {

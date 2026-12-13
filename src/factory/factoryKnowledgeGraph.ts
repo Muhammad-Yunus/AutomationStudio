@@ -274,10 +274,10 @@ export const VALID_ENVIRONMENT_MODES = new Set<FactoryEnvironmentMode>([
 export function getLegacyConveyorIoTags(): FactoryIoTagSpec[] {
   return [
     { tag: 'Plant_Start_PB', direction: 'SENSOR_OUT_TO_PLC_IN', defaultAddress: 'X0', description: 'Line Start Pushbutton (NO)' },
-    { tag: 'Plant_Stop_PB', direction: 'SENSOR_OUT_TO_PLC_IN', defaultAddress: 'X1', description: 'Line Stop Pushbutton (NC)' },
+    { tag: 'Plant_Stop_PB', direction: 'SENSOR_OUT_TO_PLC_IN', defaultAddress: 'X1', description: 'Line Stop Pushbutton (NC)', normallyClosed: true },
     { tag: 'PhotoEye_Dosing_A', direction: 'SENSOR_OUT_TO_PLC_IN', defaultAddress: 'X2', description: 'Station 1 Process Presence Sensor' },
     { tag: 'PhotoEye_Reject_B', direction: 'SENSOR_OUT_TO_PLC_IN', defaultAddress: 'X3', description: 'Station 2 Inspection / Reject Sensor' },
-    { tag: 'Safety_EStop_Loop', direction: 'SENSOR_OUT_TO_PLC_IN', defaultAddress: 'X4', description: 'Safety Relay E-Stop Loop Healthy' },
+    { tag: 'Safety_EStop_Loop', direction: 'SENSOR_OUT_TO_PLC_IN', defaultAddress: 'X4', description: 'Safety Relay E-Stop Loop Healthy', normallyClosed: true },
     { tag: 'Motor_M1_OL_Fault', direction: 'SENSOR_OUT_TO_PLC_IN', defaultAddress: 'X5', description: 'Drive Thermal Overload Fault' },
     { tag: 'PhotoEye_Exit_Count', direction: 'SENSOR_OUT_TO_PLC_IN', defaultAddress: 'X6', description: 'Exit Conveyor Part Counter Sensor' },
     { tag: 'Conveyor_Belt_M1', direction: 'PLC_OUT_TO_ACTUATOR_IN', defaultAddress: 'Y0', description: 'Main Conveyor Belt Drive Motor' },
@@ -301,11 +301,17 @@ export function deriveIoTagsFromCustomScene(spec: CustomFactorySceneSpec): Facto
       const tagName = node.ioTag.trim();
       if (!addr || !tagName || seenTags.has(tagName)) continue;
       seenTags.add(tagName);
+      const isNc = Boolean(
+        node.normallyClosed ||
+          node.componentType === 'pushbutton_nc' ||
+          node.componentType === 'estop_mushroom'
+      );
       tags.push({
         tag: tagName,
         direction: cat.direction,
         defaultAddress: addr,
         description: `${node.label} (${cat.description})`,
+        ...(isNc ? { normallyClosed: true } : {}),
       });
     }
     if (tags.length > 0) return tags;

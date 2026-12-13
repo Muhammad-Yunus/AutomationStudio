@@ -390,6 +390,11 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
                   <div className="flex items-center gap-1.5">
                     <span className="font-mono font-bold text-[#0F172A] min-w-[30px]">{boundAddr}</span>
                     <span className="font-mono text-[11px] text-[#4F46E5] truncate">{io.tag}</span>
+                    {io.normallyClosed && (
+                      <span className="px-1 py-0.2 rounded bg-[#FEE2E2] text-[#B91C1C] text-[9px] font-mono font-semibold shrink-0">
+                        NC
+                      </span>
+                    )}
                   </div>
                   <div className="text-[10px] text-[#64748B] truncate pl-9">{io.description}</div>
                 </div>

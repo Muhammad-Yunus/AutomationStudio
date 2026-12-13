@@ -166,14 +166,16 @@ export default function App() {
     const safetyAddresses: string[] = [];
     for (const io of activeFactoryExt.ioTags) {
       if (io.direction !== 'SENSOR_OUT_TO_PLC_IN') continue;
-      const descLower = `${io.tag} ${io.description}`.toLowerCase();
+      const addr = tagMap[io.tag];
+      const lbl = project.labels.find((l) => l.address.toUpperCase() === (addr || '').toUpperCase());
+      const descLower = `${io.tag} ${io.description} ${lbl?.tagName || ''} ${lbl?.description || ''}`.toLowerCase();
       if (
+        io.normallyClosed ||
         io.tag === 'Plant_Stop_PB' ||
         io.tag === 'Safety_EStop_Loop' ||
-        /\(nc\)|e-stop|estop|normally closed/.test(descLower)
+        /\bnc\b|e-stop|estop|normally closed|1=idle|1=safe/.test(descLower)
       ) {
-        const addr = tagMap[io.tag];
-        if (addr) safetyAddresses.push(addr);
+        if (addr && !safetyAddresses.includes(addr)) safetyAddresses.push(addr);
       }
     }
     const faultAddresses: string[] = [];
@@ -184,7 +186,7 @@ export default function App() {
       faultAddresses,
       defaultSpeedReg: tagMap['VFD_Speed_Reference'] || `${activeProfile.registerPrefix}10`,
     });
-  }, [activeFactoryExt, tagMap, activeProfile]);
+  }, [activeFactoryExt, tagMap, activeProfile, project.labels]);
 
   // Cyclic PLC scan loop (runs every 35ms when monitoring/running)
   useEffect(() => {
@@ -311,6 +313,27 @@ export default function App() {
     (nextProject: AutomationProjectData) => {
       const targetProf = getPlcProfileById(nextProject.plcModelId, customProfiles);
       const targetExt = getFactoryExtensionById(nextProject.factoryExtensionId);
+      const nextSafety: string[] = [];
+      for (const io of targetExt.ioTags) {
+        if (io.direction !== 'SENSOR_OUT_TO_PLC_IN') continue;
+        const bound = nextProject.labels.find((l) => l.pinBinding === io.tag);
+        const addr = (bound ? bound.address : translateAddressBetweenProfiles(io.defaultAddress, BUILTIN_PLC_PROFILES[0], targetProf)).toUpperCase();
+        const descLower = `${io.tag} ${io.description} ${bound?.tagName || ''} ${bound?.description || ''}`.toLowerCase();
+        if (
+          io.normallyClosed ||
+          io.tag === 'Plant_Stop_PB' ||
+          io.tag === 'Safety_EStop_Loop' ||
+          /\bnc\b|e-stop|estop|normally closed|1=idle|1=safe/.test(descLower)
+        ) {
+          if (!nextSafety.includes(addr)) nextSafety.push(addr);
+        }
+      }
+      engineRef.current.configureIoAddresses({
+        safetyAddresses: nextSafety,
+        faultAddresses: [],
+        defaultSpeedReg: `${targetProf.registerPrefix}10`,
+      });
+      engineRef.current.reset();
       setProject(nextProject);
       setActiveBlockId(nextProject.programBlocks[0]?.id || '');
       setSelectedRungId(nextProject.programBlocks[0]?.rungs[0]?.id || null);
@@ -318,7 +341,6 @@ export default function App() {
       setSelectedAddress(targetProf.inputPins[0]?.address || 'X0');
       setFactoryCamPreset(targetExt.cameraPresets[0]?.id || 'plant');
       setFactoryPresetTick((t) => t + 1);
-      engineRef.current.reset();
       setSnapshot(engineRef.current.getSnapshot());
       setDiagnostics(verifyLadderProgram(nextProject.programBlocks, targetProf, nextProject.customInstructions));
       setResetPlantTrigger((t) => t + 1);
@@ -390,14 +412,16 @@ export default function App() {
       const nextSafety: string[] = [];
       for (const io of targetExt.ioTags) {
         if (io.direction !== 'SENSOR_OUT_TO_PLC_IN') continue;
-        const descLower = `${io.tag} ${io.description}`.toLowerCase();
+        const bound = nextLabels.find((l) => l.pinBinding === io.tag);
+        const addr = (bound ? bound.address : io.defaultAddress).toUpperCase();
+        const descLower = `${io.tag} ${io.description} ${bound?.tagName || ''} ${bound?.description || ''}`.toLowerCase();
         if (
+          io.normallyClosed ||
           io.tag === 'Plant_Stop_PB' ||
           io.tag === 'Safety_EStop_Loop' ||
-          /\(nc\)|e-stop|estop|normally closed/.test(descLower)
+          /\bnc\b|e-stop|estop|normally closed|1=idle|1=safe/.test(descLower)
         ) {
-          const bound = nextLabels.find((l) => l.pinBinding === io.tag);
-          nextSafety.push(bound ? bound.address.toUpperCase() : io.defaultAddress);
+          if (!nextSafety.includes(addr)) nextSafety.push(addr);
         }
       }
 
@@ -1420,11 +1444,31 @@ export default function App() {
 
           {/* Direct Plant Controls (dynamically bound to active PLC Start/Stop addresses) */}
           {(() => {
-            const firstInputTag = activeFactoryExt.ioTags.find((t) => t.direction === 'SENSOR_OUT_TO_PLC_IN');
+            const isNcIo = (io: { tag: string; description: string; normallyClosed?: boolean }) =>
+              Boolean(
+                io.normallyClosed ||
+                  io.tag === 'Plant_Stop_PB' ||
+                  io.tag === 'Safety_EStop_Loop' ||
+                  /\bnc\b|normally closed|e-stop|estop/.test(`${io.tag} ${io.description}`.toLowerCase())
+              );
+            const firstNoInput =
+              activeFactoryExt.ioTags.find(
+                (t) =>
+                  t.direction === 'SENSOR_OUT_TO_PLC_IN' &&
+                  (t.tag === 'Plant_Start_PB' || (!isNcIo(t) && /start|btn|pb|pushbutton/i.test(`${t.tag} ${t.description}`)))
+              ) ||
+              activeFactoryExt.ioTags.find((t) => t.direction === 'SENSOR_OUT_TO_PLC_IN' && !isNcIo(t)) ||
+              activeFactoryExt.ioTags.find((t) => t.direction === 'SENSOR_OUT_TO_PLC_IN');
             const primaryStartAddr =
               tagMap['Plant_Start_PB'] ||
-              (firstInputTag ? tagMap[firstInputTag.tag] || firstInputTag.defaultAddress : 'X0');
-            const stopAddr = tagMap['Plant_Stop_PB'];
+              (firstNoInput ? tagMap[firstNoInput.tag] || firstNoInput.defaultAddress : 'X0');
+            const stopIo = activeFactoryExt.ioTags.find(
+              (t) =>
+                t.direction === 'SENSOR_OUT_TO_PLC_IN' &&
+                t.tag !== 'Safety_EStop_Loop' &&
+                (t.tag === 'Plant_Stop_PB' || (isNcIo(t) && !/estop|e-stop/i.test(`${t.tag} ${t.description}`)))
+            );
+            const stopAddr = tagMap['Plant_Stop_PB'] || (stopIo ? tagMap[stopIo.tag] || stopIo.defaultAddress : undefined);
             const isDiscreteOnly = activeFactoryExt.compatibleDriver.includes('Knowledge Graph');
             return (
               <>

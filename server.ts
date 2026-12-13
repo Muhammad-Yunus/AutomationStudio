@@ -743,11 +743,22 @@ ${message || 'Tolong analisa gambar lampiran ini dan berikan saran atau perbaika
       };
 
       const validOpcodes = new Set(INSTRUCTION_LIBRARY.map((m) => m.opcode));
+      const contactAliasMap: Record<string, InstructionOpcode> = {
+        AND: 'LD',
+        OR: 'LD',
+        ANI: 'LDI',
+        ORI: 'LDI',
+        ANDP: 'LDP',
+        ORP: 'LDP',
+        ANDF: 'LDF',
+        ORF: 'LDF',
+      };
       const toNormalizedProposal = (raw: Record<string, unknown> | null | undefined): CopilotProposalInput | null => {
         if (!raw || typeof raw !== 'object') return null;
         const seed = Date.now();
         const normalizeLeaf = (leafRaw: Record<string, unknown>, key: string): LadderInstructionNode => {
-          const rawOp = String(leafRaw.opcode || 'LD').trim().toUpperCase() as InstructionOpcode;
+          const rawStr = String(leafRaw.opcode || 'LD').trim().toUpperCase();
+          const rawOp = (contactAliasMap[rawStr] || rawStr) as InstructionOpcode;
           const opcode: InstructionOpcode = validOpcodes.has(rawOp) ? rawOp : 'LD';
           const node: LadderInstructionNode = {
             id: `srv-node-${key}`,

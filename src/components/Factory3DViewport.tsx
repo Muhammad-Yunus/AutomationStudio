@@ -225,6 +225,7 @@ export const Factory3DViewport: React.FC<Factory3DViewportProps> = ({
       if (e.button !== 0) return;
       const hit = findInteractiveHit(e.clientX, e.clientY);
       if (!hit) return;
+      e.stopImmediatePropagation();
       controls.enabled = false;
       activeMomentary = hit;
       callbacksRef.current.onDirectInputAction?.(hit.address, hit.mode, true);
@@ -249,8 +250,9 @@ export const Factory3DViewport: React.FC<Factory3DViewportProps> = ({
       renderer.domElement.style.cursor = hit ? 'pointer' : 'grab';
     };
 
-    renderer.domElement.addEventListener('pointerdown', handlePointerDown);
+    renderer.domElement.addEventListener('pointerdown', handlePointerDown, true);
     window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
     renderer.domElement.addEventListener('pointermove', handlePointerMove);
 
     if (!isSoftwareGl) {
@@ -342,8 +344,9 @@ export const Factory3DViewport: React.FC<Factory3DViewportProps> = ({
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       resizeObserver.disconnect();
-      renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
+      renderer.domElement.removeEventListener('pointerdown', handlePointerDown, true);
       window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
       renderer.domElement.removeEventListener('pointermove', handlePointerMove);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
