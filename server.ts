@@ -5,10 +5,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { and, desc, eq, gt } from 'drizzle-orm';
 import { createServer as createViteServer } from 'vite';
+import { GoogleGenAI, Type } from '@google/genai';
 import { db } from './src/db/index.ts';
 import { customPlcProfiles, projects, sessions, users } from './src/db/schema.ts';
+import { INSTRUCTION_LIBRARY } from './src/engine/instructionRegistry.ts';
+import { listFactoryExtensions } from './src/factory/factoryRegistry.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
+const aiClient = process.env.GEMINI_API_KEY
+  ? new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    })
+  : null;
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
 interface AuthUser {
@@ -94,7 +107,7 @@ async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextF
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '15mb' }));
 
   // Health endpoint
   app.get('/api/health', (_req, res) => {
@@ -425,6 +438,221 @@ async function startServer() {
       return;
     }
     res.json({ ok: true });
+  });
+
+  // Multimodal AI Copilot: Ladder Designer, FX5U 3D Pin Setup, and 3D Factory I/O Generator
+  app.post('/api/copilot', async (req: Request, res: Response) => {
+    try {
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (!apiKey || !aiClient) {
+        res.status(503).json({
+          error:
+            'GEMINI_API_KEY belum dikonfigurasi di server. Atur secret GEMINI_API_KEY di panel Settings > Secrets AI Studio.',
+        });
+        return;
+      }
+
+      const message = String(req.body?.message || '').trim();
+      const images = Array.isArray(req.body?.images) ? req.body.images : [];
+      const workspaceContext = req.body?.workspaceContext || {};
+
+      if (!message && images.length === 0) {
+        res.status(400).json({ error: 'Prompt pesan atau gambar lampiran diperlukan.' });
+        return;
+      }
+
+      const opcodesList = INSTRUCTION_LIBRARY.map(
+        (m) => `${m.opcode}(${m.role}: addr=${m.defaultAddress}${m.defaultPreset ? ', preset=' + m.defaultPreset : ''}${m.defaultOperand2 ? ', op2=' + m.defaultOperand2 : ''}${m.defaultOperand3 ? ', op3=' + m.defaultOperand3 : ''})`
+      ).join('\n');
+
+      const plantCatalog = listFactoryExtensions()
+        .map(
+          (p) =>
+            `- ${p.id} ("${p.name}"): tags=[${p.ioTags.map((t) => `${t.tag}->${t.defaultAddress}`).join(', ')}]`
+        )
+        .join('\n');
+
+      const systemInstruction = `You are Automation Studio Senior PLC & Factory I/O Engineering Copilot for Mitsubishi MELSEC iQ-F FX5U-32MR/ES (Octal inputs X0..X17, X10..X17; Octal outputs Y0..Y17, Y10..Y17; registers D0..D7999; bits M0..M7679; timers T0..T511 base 100ms K10=1.0s; counters C0..C255; special relays SM400=AlwaysON, SM402=Init, SM412=1s).
+You can inspect user screenshots (Ladder diagram, 3D FX5U PLC terminal view, 3D Factory I/O scene) and design real, executable, error-free automation configurations.
+
+Supported Ladder Opcodes:
+${opcodesList}
+
+Built-in 3D Factory I/O Plants:
+${plantCatalog}
+
+Rules when proposing workspace changes ("applyAction"):
+1. Only include "applyAction" when the user asks to generate, build, wire, fix, audit/repair, or design a Ladder program, FX5U pin setup, or 3D Factory I/O plant. If the user just asks a conceptual question, set applyAction = null.
+2. When generating Ladder blocks, ALWAYS follow real industrial fail-safe NC/NO polarity matching Automation Studio hardware:
+   - Plant_Stop_PB (X1) is wired NC (1=Idle, 0=Pressed) -> ALWAYS use NO contact (LD X1) in series for run/seal-in rungs so normal idle=1 passes power and pressing Stop (0) breaks the latch!
+   - Safety_EStop_Loop (X4) is wired NC healthy (1=Safe, 0=Tripped) -> ALWAYS use NO contact (LD X4) in series for run/seal-in rungs!
+   - Thermal_OL (X5) is an active-HIGH overload trip relay (0=Healthy, 1=Trip) -> use NC contact (LDI X5) in series on motor/drive rungs, AND use NO contact (LD X5 -> OUT Y3) for Fault_Beacon!
+   - Always drive Run_Beacon (Y4) from active run state (e.g. LD Y0 -> OUT Y4) and wire all plant actuators (Y0, Y1, Y2, Y3, Y4) cleanly with 3-wire parallel OR seal-in on X0/Y0 and valid timer/counter presets (K3, K10, K30, etc.).
+3. Each rung's "chain" is an array of items. An item has kind="instruction" (with opcode, address, optional preset, operand2, operand3) OR kind="parallel" (with "branches": array of branches, where each branch is an array of instruction objects with opcode, address, preset, operand2, operand3).
+4. Ensure all FX5U I/O pins referenced in Ladder are documented in "labels" with accurate "pinBinding" matching the chosen plant's Factory I/O tag names.
+5. If user asks for a brand-new custom 3D Factory I/O layout that doesn't fit one of the 6 built-in plants cleanly, set factoryExtensionId="custom" and provide "customFactoryScene" with workpieceType ("tote"|"bottle"|"crate"), conveyorLength (7..12), and 1..4 stations from ("dosing_tank"|"fill_head"|"reject_pusher"|"vision_camera"|"stamping_press") positioned cleanly along xOffset (-3.5..+3.5). Otherwise pick the best matching built-in plant ID.
+6. Reply clearly in the same language as the user (Indonesian if asked in Indonesian, concise engineering style).`;
+
+      const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [];
+      for (const img of images.slice(0, 4)) {
+        if (img && typeof img.base64 === 'string' && img.base64.length > 0) {
+          parts.push({
+            inlineData: {
+              mimeType: String(img.mimeType || 'image/png'),
+              data: img.base64,
+            },
+          });
+        }
+      }
+
+      const contextText = `Current Active Workspace State:
+${JSON.stringify(workspaceContext).slice(0, 12000)}
+
+User Request:
+${message || 'Tolong analisa gambar lampiran ini dan berikan saran atau perbaikan engineering.'}`;
+
+      parts.push({ text: contextText });
+
+      const leafInstructionSchema = {
+        type: Type.OBJECT,
+        properties: {
+          opcode: { type: Type.STRING },
+          address: { type: Type.STRING },
+          preset: { type: Type.STRING },
+          operand2: { type: Type.STRING },
+          operand3: { type: Type.STRING },
+          comment: { type: Type.STRING },
+        },
+        required: ['opcode', 'address'],
+      };
+
+      const chainItemSchema = {
+        type: Type.OBJECT,
+        properties: {
+          kind: { type: Type.STRING, description: '"instruction" or "parallel"' },
+          opcode: { type: Type.STRING },
+          address: { type: Type.STRING },
+          preset: { type: Type.STRING },
+          operand2: { type: Type.STRING },
+          operand3: { type: Type.STRING },
+          comment: { type: Type.STRING },
+          branches: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.ARRAY,
+              items: leafInstructionSchema,
+            },
+          },
+        },
+        required: ['kind'],
+      };
+
+      const response = await aiClient.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: { parts },
+        config: {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              reply: {
+                type: Type.STRING,
+                description: 'Clear engineering explanation and walkthrough for the user.',
+              },
+              applyAction: {
+                type: Type.OBJECT,
+                nullable: true,
+                properties: {
+                  summary: { type: Type.STRING },
+                  projectName: { type: Type.STRING },
+                  factoryExtensionId: { type: Type.STRING },
+                  customFactoryScene: {
+                    type: Type.OBJECT,
+                    nullable: true,
+                    properties: {
+                      id: { type: Type.STRING },
+                      name: { type: Type.STRING },
+                      title: { type: Type.STRING },
+                      description: { type: Type.STRING },
+                      workpieceType: { type: Type.STRING },
+                      conveyorLength: { type: Type.NUMBER },
+                      stations: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            type: { type: Type.STRING },
+                            xOffset: { type: Type.NUMBER },
+                            label: { type: Type.STRING },
+                          },
+                          required: ['type', 'xOffset'],
+                        },
+                      },
+                    },
+                    required: ['name', 'title', 'description', 'workpieceType', 'stations'],
+                  },
+                  labels: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        address: { type: Type.STRING },
+                        tagName: { type: Type.STRING },
+                        description: { type: Type.STRING },
+                        pinBinding: { type: Type.STRING },
+                        dataType: { type: Type.STRING },
+                      },
+                      required: ['address', 'tagName', 'description', 'dataType'],
+                    },
+                  },
+                  programBlocks: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        name: { type: Type.STRING },
+                        rungs: {
+                          type: Type.ARRAY,
+                          items: {
+                            type: Type.OBJECT,
+                            properties: {
+                              number: { type: Type.STRING },
+                              comment: { type: Type.STRING },
+                              chain: {
+                                type: Type.ARRAY,
+                                items: chainItemSchema,
+                              },
+                            },
+                            required: ['number', 'comment', 'chain'],
+                          },
+                        },
+                      },
+                      required: ['name', 'rungs'],
+                    },
+                  },
+                },
+              },
+            },
+            required: ['reply'],
+          },
+        },
+      });
+
+      const rawText = (response.text ?? '').trim();
+      if (!rawText) {
+        res.status(502).json({ error: 'Gemini mengembalikan respons kosong.' });
+        return;
+      }
+
+      const parsed = JSON.parse(rawText);
+      res.json(parsed);
+    } catch (err: unknown) {
+      console.error('Copilot Gemini error:', err);
+      const msg = err instanceof Error ? err.message : 'Gagal memproses permintaan Copilot Gemini.';
+      const status = msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY') ? 403 : 500;
+      res.status(status).json({ error: msg });
+    }
   });
 
   if (process.env.NODE_ENV !== 'production') {

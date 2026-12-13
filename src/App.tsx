@@ -21,6 +21,7 @@ import {
   AlertTriangle,
   Columns2,
   Rows2,
+  Sparkles,
 } from 'lucide-react';
 import {
   BUILTIN_PLC_PROFILES,
@@ -42,7 +43,8 @@ import type {
 import { INSTRUCTION_LIBRARY, getInstructionMeta } from './engine/instructionRegistry.ts';
 import { PlcRuntimeEngine, verifyLadderProgram } from './engine/plcEngine.ts';
 import { createDefaultProject, type AutomationProjectData } from './engine/defaultProject.ts';
-import { getFactoryExtensionById, listFactoryExtensions } from './factory/factoryRegistry.ts';
+import { getFactoryExtensionById, listFactoryExtensions, registerFactoryExtension } from './factory/factoryRegistry.ts';
+import { buildCustomFactoryExtension } from './factory/customSceneFactory.ts';
 import type { FactoryPlantTelemetry } from './factory/factoryTypes.ts';
 import { Plc3DViewport, type PlcCameraPresetKey } from './components/Plc3DViewport.tsx';
 import { Factory3DViewport } from './components/Factory3DViewport.tsx';
@@ -50,6 +52,7 @@ import { LadderCanvas } from './components/LadderCanvas.tsx';
 import { InspectorSidebar } from './components/InspectorSidebar.tsx';
 import { AuthProjectModal, type AuthUserInfo, type SavedProjectSummary } from './components/AuthProjectModal.tsx';
 import { CustomBuilderModal } from './components/CustomBuilderModal.tsx';
+import { AiCopilotModal, type CopilotProposal } from './components/AiCopilotModal.tsx';
 import { AutomationStudioLogo } from './components/AutomationStudioLogo.tsx';
 import { WorkspaceHub } from './components/WorkspaceHub.tsx';
 import type { PresetProjectSpec } from './engine/presetProjects.ts';
@@ -71,10 +74,11 @@ export default function App() {
     [project.plcModelId, customProfiles]
   );
 
-  const factoryExtensions = useMemo(() => listFactoryExtensions(), []);
+  const [customFactoryVersion, setCustomFactoryVersion] = useState(0);
+  const factoryExtensions = useMemo(() => listFactoryExtensions(), [customFactoryVersion]);
   const activeFactoryExt = useMemo(
     () => getFactoryExtensionById(project.factoryExtensionId),
-    [project.factoryExtensionId]
+    [project.factoryExtensionId, customFactoryVersion]
   );
 
   // IDE Layout & Viewport State (responsive)
@@ -124,6 +128,7 @@ export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<'auth' | 'projects'>('auth');
   const [customModalMode, setCustomModalMode] = useState<'instruction' | 'plc' | null>(null);
+  const [aiCopilotOpen, setAiCopilotOpen] = useState(false);
 
   // Build canonical Factory I/O tag -> active PLC address map from labels + active hardware profile
   const tagMap = useMemo(() => {
@@ -158,8 +163,10 @@ export default function App() {
   }, [activeFactoryExt, project.labels, activeProfile]);
 
   useEffect(() => {
+    const stopAddr = tagMap['Plant_Stop_PB'] || activeProfile.inputPins[1]?.address || 'X1';
+    const estopAddr = tagMap['Safety_EStop_Loop'] || activeProfile.inputPins[4]?.address || 'X4';
     engineRef.current.configureIoAddresses({
-      safetyAddresses: [tagMap['Safety_EStop_Loop'] || activeProfile.inputPins[4]?.address || 'X4'],
+      safetyAddresses: [stopAddr, estopAddr],
       faultAddresses: [tagMap['Alarm_Stack_Red'] || activeProfile.outputPins[3]?.address || 'Y3'],
       defaultSpeedReg: tagMap['VFD_Speed_Reference'] || `${activeProfile.registerPrefix}10`,
     });
@@ -256,6 +263,18 @@ export default function App() {
     }, durationMs);
   }, []);
 
+  // NC Pushbutton momentary pulse: 1 (Idle/Healthy) -> 0 (Pressed) -> 1 (Released)
+  const handleMomentaryNcPush = useCallback((address: string, durationMs = 280) => {
+    const norm = address.trim().toUpperCase();
+    engineRef.current.setInputBit(norm, false, true);
+    setSnapshot(engineRef.current.getSnapshot());
+    window.setTimeout(() => {
+      engineRef.current.clearForce(norm);
+      engineRef.current.setInputBit(norm, true, false);
+      setSnapshot(engineRef.current.getSnapshot());
+    }, durationMs);
+  }, []);
+
   const handleToggleInputBit = useCallback((address: string) => {
     const norm = address.trim().toUpperCase();
     const curr = Boolean(engineRef.current.bits[norm]);
@@ -292,6 +311,51 @@ export default function App() {
       setActiveView('ide');
     },
     [customProfiles]
+  );
+
+  const handleApplyCopilotProposal = useCallback(
+    (proposal: CopilotProposal) => {
+      let nextFactoryId = project.factoryExtensionId;
+
+      if (proposal.customFactoryScene) {
+        const built = buildCustomFactoryExtension(proposal.customFactoryScene);
+        registerFactoryExtension(built);
+        nextFactoryId = built.id;
+        setCustomFactoryVersion((v) => v + 1);
+      } else if (proposal.factoryExtensionId && proposal.factoryExtensionId !== 'custom') {
+        const existing = listFactoryExtensions().find((e) => e.id === proposal.factoryExtensionId);
+        if (existing) nextFactoryId = existing.id;
+      }
+
+      const nextLabels =
+        proposal.labels && proposal.labels.length > 0 ? proposal.labels : project.labels;
+      const nextBlocks =
+        proposal.programBlocks && proposal.programBlocks.length > 0
+          ? proposal.programBlocks
+          : project.programBlocks;
+      const nextProject: AutomationProjectData = {
+        ...project,
+        name: proposal.projectName || project.name,
+        factoryExtensionId: nextFactoryId,
+        labels: nextLabels,
+        programBlocks: nextBlocks,
+      };
+
+      const targetExt = getFactoryExtensionById(nextFactoryId);
+      setProject(nextProject);
+      setActiveBlockId(nextBlocks[0]?.id || '');
+      setSelectedRungId(nextBlocks[0]?.rungs[0]?.id || null);
+      setSelectedNodeId(null);
+      setFactoryCamPreset(targetExt.cameraPresets[0]?.id || 'plant');
+      setFactoryPresetTick((t) => t + 1);
+      engineRef.current.reset();
+      setSnapshot(engineRef.current.getSnapshot());
+      setDiagnostics(verifyLadderProgram(nextBlocks, activeProfile, nextProject.customInstructions));
+      setResetPlantTrigger((t) => t + 1);
+      setBottomTab('output');
+      setBottomCollapsed(false);
+    },
+    [project, activeProfile]
   );
 
   const handleSelectTerminal = useCallback((address: string) => {
@@ -1041,7 +1105,7 @@ export default function App() {
                           }}
                           className="w-full text-left px-3 py-1.5 font-semibold text-[#0265B8] hover:bg-[#EFF6FF] cursor-pointer"
                         >
-                          Project Workspace Hub (10 Presets)
+                          Project Workspace Hub (20 Presets)
                         </button>
                         <button
                           type="button"
@@ -1169,6 +1233,16 @@ export default function App() {
                         >
                           Add Modular PLC Profile...
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAiCopilotOpen(true);
+                            setOpenMenu(null);
+                          }}
+                          className="w-full text-left px-3 py-1.5 font-semibold text-[#0265B8] hover:bg-[#EFF6FF] cursor-pointer"
+                        >
+                          Open AI Copilot...
+                        </button>
                       </>
                     )}
                   </div>
@@ -1233,10 +1307,11 @@ export default function App() {
           <button
             type="button"
             onClick={handleAddRung}
+            title="Add New Ladder Network"
             className="px-2.5 py-1 text-xs font-medium text-[#334155] hover:bg-[#F1F5F9] border border-[#E2E8F0] rounded inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            Rung
+            Network
           </button>
 
           <button
@@ -1277,10 +1352,11 @@ export default function App() {
 
           <div className="h-5 w-px bg-[#E2E8F0] mx-0.5 hidden sm:block" />
 
-          {/* Direct Plant Controls (dynamically bound to active PLC Start/Stop/Fault addresses) */}
+          {/* Direct Plant Controls (dynamically bound to active PLC Start/Stop addresses) */}
           <button
             type="button"
             onClick={() => handleMomentaryPush(tagMap['Plant_Start_PB'] || 'X0')}
+            title={`Momentary NO Start Pushbutton (${tagMap['Plant_Start_PB'] || 'X0'}: 0=Idle, 1=Pressed)`}
             className="px-2.5 py-1 text-xs font-semibold rounded bg-[#16A34A] hover:bg-[#15803D] text-white inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
           >
             <Play className="w-3 h-3 fill-current" />
@@ -1289,11 +1365,16 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => handleMomentaryPush(tagMap['Plant_Stop_PB'] || 'X1')}
-            className="px-2.5 py-1 text-xs font-semibold rounded bg-[#DC2626] hover:bg-[#B91C1C] text-white inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+            onClick={() => handleMomentaryNcPush(tagMap['Plant_Stop_PB'] || 'X1')}
+            title={`Momentary NC Stop Pushbutton (${tagMap['Plant_Stop_PB'] || 'X1'}: 1=Idle, 0=Pressed)`}
+            className={`px-2.5 py-1 text-xs font-semibold rounded text-white inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
+              snapshot.bits[tagMap['Plant_Stop_PB'] || 'X1'] === false
+                ? 'bg-[#991B1B] ring-2 ring-[#FCA5A5]'
+                : 'bg-[#DC2626] hover:bg-[#B91C1C]'
+            }`}
           >
             <Square className="w-3 h-3 fill-current" />
-            Stop ({tagMap['Plant_Stop_PB'] || 'X1'})
+            Stop ({tagMap['Plant_Stop_PB'] || 'X1'} NC)
           </button>
 
           <button
@@ -1374,6 +1455,19 @@ export default function App() {
           >
             <PanelRight className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Panel</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAiCopilotOpen((o) => !o)}
+            className={`px-2.5 py-1 text-xs font-semibold rounded inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+              aiCopilotOpen
+                ? 'bg-[#014E8F] text-white'
+                : 'bg-[#0265B8] hover:bg-[#014E8F] text-white'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>AI Copilot</span>
           </button>
         </div>
       </div>
@@ -1795,12 +1889,26 @@ export default function App() {
                       </span>
                     </div>
 
-                    {/* Top-right Quick Fault & Reset Controls */}
+                    {/* Top-right Quick Safety, Fault & Reset Controls */}
                     <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
                       <button
                         type="button"
+                        onClick={() => handleToggleInputBit(tagMap['Safety_EStop_Loop'] || 'X4')}
+                        title={`Toggle Safety E-Stop Loop (${tagMap['Safety_EStop_Loop'] || 'X4'}: 1=Safe/OK, 0=Tripped)`}
+                        className={`px-2 py-1 rounded text-[10px] font-mono font-semibold border cursor-pointer transition-colors ${
+                          snapshot.bits[tagMap['Safety_EStop_Loop'] || 'X4'] !== false
+                            ? 'bg-white/90 text-[#15803D] border-[#86EFAC] hover:bg-[#F0FDF4]'
+                            : 'bg-[#DC2626] text-white border-[#B91C1C] animate-pulse'
+                        }`}
+                      >
+                        {snapshot.bits[tagMap['Safety_EStop_Loop'] || 'X4'] !== false
+                          ? `E-Stop OK (${tagMap['Safety_EStop_Loop'] || 'X4'})`
+                          : `E-STOP TRIP (${tagMap['Safety_EStop_Loop'] || 'X4'})`}
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => handleToggleInputBit(tagMap['Motor_M1_OL_Fault'] || 'X5')}
-                        title={`Simulate Thermal Overload Fault (${tagMap['Motor_M1_OL_Fault'] || 'X5'})`}
+                        title={`Toggle Thermal Overload Fault (${tagMap['Motor_M1_OL_Fault'] || 'X5'}: 0=Healthy, 1=Trip)`}
                         className={`px-2 py-1 rounded text-[10px] font-mono font-semibold border cursor-pointer ${
                           snapshot.bits[tagMap['Motor_M1_OL_Fault'] || 'X5']
                             ? 'bg-[#DC2626] text-white border-[#B91C1C]'
@@ -2180,6 +2288,16 @@ export default function App() {
             }).catch(() => {});
           }
         }}
+      />
+      {/* Multimodal AI Copilot Drawer */}
+      <AiCopilotModal
+        open={aiCopilotOpen}
+        onClose={() => setAiCopilotOpen(false)}
+        project={project}
+        activeBlock={activeBlock}
+        activeFactoryName={activeFactoryExt.name}
+        plcModelName={activeProfile.name}
+        onApplyProposal={handleApplyCopilotProposal}
       />
     </div>
   );

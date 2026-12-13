@@ -23,24 +23,59 @@ const cloneLabels = (extra: SymbolicLabel[] = []): SymbolicLabel[] => [
   ...extra,
 ];
 
+const controlBenchLabels = (extra: SymbolicLabel[] = []): SymbolicLabel[] => [
+  { address: 'X0', tagName: 'Start_PB', description: 'Green Start Pushbutton (NO)', pinBinding: 'Plant_Start_PB', dataType: 'BIT' },
+  { address: 'X1', tagName: 'Stop_PB', description: 'Red Stop Pushbutton (NC, 1=Idle, 0=Pressed)', pinBinding: 'Plant_Stop_PB', dataType: 'BIT' },
+  { address: 'X2', tagName: 'Aux_PB_A', description: 'Auxiliary Selector / Hand A (X2)', pinBinding: 'Aux_Selector_A', dataType: 'BIT' },
+  { address: 'X3', tagName: 'Aux_PB_B', description: 'Auxiliary Selector / Hand B (X3)', pinBinding: 'Aux_Selector_B', dataType: 'BIT' },
+  { address: 'X4', tagName: 'E_Stop_OK', description: 'Safety Relay E-Stop Loop Healthy (NC, 1=Safe, 0=Trip)', pinBinding: 'Safety_EStop_Loop', dataType: 'BIT' },
+  { address: 'X5', tagName: 'Motor_OL', description: 'Motor Thermal Overload Fault (0=Healthy, 1=Trip)', pinBinding: 'Motor_M1_OL_Fault', dataType: 'BIT' },
+  { address: 'X6', tagName: 'Shaft_Enc', description: 'Motor Shaft Encoder Pulse', pinBinding: 'Encoder_Pulse_X6', dataType: 'BIT' },
+  { address: 'Y0', tagName: 'Motor_K1', description: 'Main Contactor & Motor Rotor', pinBinding: 'Conveyor_Belt_M1', dataType: 'BIT' },
+  { address: 'Y1', tagName: 'Aux_Y1', description: 'Reverse Contactor / Amber Beacon', pinBinding: 'Reverse_Or_Aux_Y1', dataType: 'BIT' },
+  { address: 'Y2', tagName: 'Brake_Y2', description: 'Holding Brake / Blue Pilot Lamp', pinBinding: 'Brake_Or_Solenoid_Y2', dataType: 'BIT' },
+  { address: 'Y3', tagName: 'Fault_Red', description: 'Red Fault Stack Light', pinBinding: 'Alarm_Stack_Red', dataType: 'BIT' },
+  { address: 'Y4', tagName: 'Run_Green', description: 'Green Run Pilot Indicator', pinBinding: 'Run_Stack_Green', dataType: 'BIT' },
+  { address: 'D10', tagName: 'Motor_Hz', description: 'Drive Speed Reference (0.01 Hz)', pinBinding: 'VFD_Speed_Reference', dataType: 'WORD' },
+  ...extra,
+];
+
+const rotaryLabels = (extra: SymbolicLabel[] = []): SymbolicLabel[] => [
+  { address: 'X0', tagName: 'Start_PB', description: 'Cell Start Pushbutton (NO)', pinBinding: 'Plant_Start_PB', dataType: 'BIT' },
+  { address: 'X1', tagName: 'Stop_PB', description: 'Cell Stop Pushbutton (NC, 1=Idle, 0=Pressed)', pinBinding: 'Plant_Stop_PB', dataType: 'BIT' },
+  { address: 'X2', tagName: 'At_Press', description: 'Part At Press Station Sensor', pinBinding: 'Table_Index_Home', dataType: 'BIT' },
+  { address: 'X3', tagName: 'Press_BDC', description: 'Press Bottom Limit Switch', pinBinding: 'Press_Down_LS', dataType: 'BIT' },
+  { address: 'X4', tagName: 'Light_Curt', description: 'Safety Light Curtain Healthy (NC, 1=Safe, 0=Trip)', pinBinding: 'Safety_EStop_Loop', dataType: 'BIT' },
+  { address: 'X5', tagName: 'Servo_OL', description: 'Rotary Servo Overload (0=Healthy, 1=Trip)', pinBinding: 'Motor_M1_OL_Fault', dataType: 'BIT' },
+  { address: 'X6', tagName: 'Eject_Cnt', description: 'Exit Chute Optical Sensor', pinBinding: 'Part_Eject_Count', dataType: 'BIT' },
+  { address: 'Y0', tagName: 'Table_Rot', description: 'Rotary Indexing Table Drive', pinBinding: 'Rotary_Drive_Y0', dataType: 'BIT' },
+  { address: 'Y1', tagName: 'Press_Ram', description: 'Pneumatic Stamping Cylinder', pinBinding: 'Press_Ram_Y1', dataType: 'BIT' },
+  { address: 'Y2', tagName: 'Eject_Arm', description: 'Finished Part Eject Cylinder', pinBinding: 'Eject_Pusher_Y2', dataType: 'BIT' },
+  { address: 'Y3', tagName: 'Fault_Red', description: 'Cell Red Fault Beacon', pinBinding: 'Alarm_Stack_Red', dataType: 'BIT' },
+  { address: 'Y4', tagName: 'Run_Green', description: 'Cell Green Running Beacon', pinBinding: 'Run_Stack_Green', dataType: 'BIT' },
+  { address: 'D10', tagName: 'Index_Hz', description: 'Rotary Angular Speed', pinBinding: 'VFD_Speed_Reference', dataType: 'WORD' },
+  { address: 'D34', tagName: 'Servo_Pos', description: 'Servo Angle Register', pinBinding: 'Servo_Pos_Target', dataType: 'WORD' },
+  ...extra,
+];
+
 export const PRESET_PROJECTS: PresetProjectSpec[] = [
-  // 1. Basic: Direct Seal-In Starter
+  // 01. Basic: Direct Pushbutton & Pilot Lamp
   {
-    id: 'preset-01-conveyor-seal-in',
+    id: 'preset-01-direct-io-lamp',
     code: '01',
-    title: 'Conveyor Motor Seal-In & Safety Interlock',
+    title: 'Direct Pushbutton Jog & Pilot Lamp',
     difficulty: 'Basic',
-    category: 'Conveyor Control',
-    factoryExtensionId: 'sorting-dosing-plant',
-    factoryName: 'Sorting & Dosing Plant 3D',
+    category: 'Simple Discrete I/O',
+    factoryExtensionId: 'control-bench-3d',
+    factoryName: 'Industrial Control Panel & Motor Bench 3D',
     plcModelId: 'fx5u-32mr-es',
-    summary: 'Three-wire motor starter with Start/Stop pushbuttons, hardwired E-Stop loop check, thermal overload trip alarm, and run indicator.',
-    featuredOpcodes: ['LD', 'LDI', 'OR', 'OUT'],
+    summary: 'Simplest PLC starter circuit: momentary Start PB (X0) directly jogs motor contactor Y0 while Aux switch X2 lights green pilot Y4 and overload X5 trips alarm Y3.',
+    featuredOpcodes: ['LD', 'LDI', 'OUT'],
     buildProject: () => ({
-      name: '01_Conveyor_SealIn_Basic.plcproj',
+      name: '01_Direct_IO_Pushbutton.plcproj',
       plcModelId: 'fx5u-32mr-es',
-      factoryExtensionId: 'sorting-dosing-plant',
-      labels: cloneLabels(),
+      factoryExtensionId: 'control-bench-3d',
+      labels: controlBenchLabels(),
       customInstructions: [],
       programBlocks: [
         {
@@ -51,17 +86,10 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r01-0000',
               number: '0000',
-              comment: 'Motor M1 3-Wire Seal-In Circuit with NC Stop & E-Stop Healthy',
+              comment: 'Direct Jog Motor Contactor (Y0) When Start PB (X0) Pressed & Safe',
               chain: [
-                {
-                  id: 'par-01-start',
-                  kind: 'parallel',
-                  branches: [
-                    [{ id: 'n01-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
-                    [{ id: 'n01-y0-seal', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
-                  ],
-                },
-                { id: 'n01-x1', kind: 'instruction', opcode: 'LDI', address: 'X1' },
+                { id: 'n01-x0', kind: 'instruction', opcode: 'LD', address: 'X0' },
+                { id: 'n01-x1', kind: 'instruction', opcode: 'LD', address: 'X1' },
                 { id: 'n01-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
                 { id: 'n01-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
                 { id: 'n01-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
@@ -70,16 +98,23 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r01-0001',
               number: '0001',
-              comment: 'Green Stack Light Indicator while Conveyor Drive Active',
+              comment: 'Green Pilot Lamp (Y4) Follows Aux Selector X2 or Motor Y0',
               chain: [
-                { id: 'n01-y0-run', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                {
+                  id: 'par-01-lamp',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n01-x2', kind: 'instruction', opcode: 'LD', address: 'X2' }],
+                    [{ id: 'n01-y0-run', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                  ],
+                },
                 { id: 'n01-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
               ],
             },
             {
               id: 'r01-0002',
               number: '0002',
-              comment: 'Thermal Overload Fault Alarm Stack Beacon (Y3)',
+              comment: 'Thermal Overload Red Fault Beacon (Y3)',
               chain: [
                 { id: 'n01-x5-flt', kind: 'instruction', opcode: 'LD', address: 'X5' },
                 { id: 'n01-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
@@ -91,23 +126,23 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
     }),
   },
 
-  // 2. Basic: Batch Counter Auto-Stop
+  // 02. Basic: 3-Wire Motor Seal-In Starter
   {
-    id: 'preset-02-batch-counter',
+    id: 'preset-02-motor-seal-in',
     code: '02',
-    title: 'Batch Tote Counter & Auto-Stop Line',
+    title: '3-Wire Motor Seal-In & E-Stop Interlock',
     difficulty: 'Basic',
-    category: 'Counting & Batching',
-    factoryExtensionId: 'sorting-dosing-plant',
-    factoryName: 'Sorting & Dosing Plant 3D',
+    category: 'Motor Control',
+    factoryExtensionId: 'control-bench-3d',
+    factoryName: 'Industrial Control Panel & Motor Bench 3D',
     plcModelId: 'fx5u-32mr-es',
-    summary: 'Counts exiting totes on X6 with rising-edge CTU (K5 target), halts belt automatically upon completion, and resets cleanly on Start.',
-    featuredOpcodes: ['LDP', 'CTU', 'RST', 'OUT'],
+    summary: 'Classic 3-wire latching contactor circuit holding 3-phase motor Y0 via OR seal-in branch, NC Stop X1, E-Stop safety loop X4, and encoder counter C0.',
+    featuredOpcodes: ['LD', 'LDI', 'OR', 'CTU'],
     buildProject: () => ({
-      name: '02_Batch_Counter_AutoStop.plcproj',
+      name: '02_Motor_SealIn_Interlock.plcproj',
       plcModelId: 'fx5u-32mr-es',
-      factoryExtensionId: 'sorting-dosing-plant',
-      labels: cloneLabels([{ address: 'M0', tagName: 'Batch_Done', description: '5-Piece Batch Target Reached', dataType: 'BIT' }]),
+      factoryExtensionId: 'control-bench-3d',
+      labels: controlBenchLabels([{ address: 'C0', tagName: 'Rev_Count', description: 'Motor Shaft Revolutions', dataType: 'COUNTER' }]),
       customInstructions: [],
       programBlocks: [
         {
@@ -118,47 +153,47 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r02-0000',
               number: '0000',
-              comment: 'Reset Batch Counter C0 on Fresh Start Pushbutton Edge',
-              chain: [
-                { id: 'n02-x0-rst', kind: 'instruction', opcode: 'LDP', address: 'X0' },
-                { id: 'n02-c0-rst', kind: 'instruction', opcode: 'RST', address: 'C0' },
-              ],
-            },
-            {
-              id: 'r02-0001',
-              number: '0001',
-              comment: 'Conveyor Run Latch — Automatically Stops when C0 Batch Target Done',
+              comment: 'Motor Contactor K1 (Y0) 3-Wire Seal-In with NC Stop & E-Stop',
               chain: [
                 {
-                  id: 'par-02-run',
+                  id: 'par-02-start',
                   kind: 'parallel',
                   branches: [
                     [{ id: 'n02-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
                     [{ id: 'n02-y0-seal', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
                   ],
                 },
-                { id: 'n02-x1', kind: 'instruction', opcode: 'LDI', address: 'X1' },
+                { id: 'n02-x1', kind: 'instruction', opcode: 'LD', address: 'X1' },
                 { id: 'n02-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
-                { id: 'n02-c0-nc', kind: 'instruction', opcode: 'LDI', address: 'C0' },
+                { id: 'n02-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
                 { id: 'n02-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+              ],
+            },
+            {
+              id: 'r02-0001',
+              number: '0001',
+              comment: 'Green Run Beacon (Y4) & Encoder Revolution Counter (C0)',
+              chain: [
+                { id: 'n02-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n02-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
               ],
             },
             {
               id: 'r02-0002',
               number: '0002',
-              comment: 'Exit Photoeye Rising Edge (X6) Increments Up-Counter C0 (Target K5)',
+              comment: 'Count Motor Shaft Pulses (X6 -> CTU C0 K25)',
               chain: [
                 { id: 'n02-x6', kind: 'instruction', opcode: 'LDP', address: 'X6' },
-                { id: 'n02-c0', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K5' },
+                { id: 'n02-c0', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K25' },
               ],
             },
             {
               id: 'r02-0003',
               number: '0003',
-              comment: 'Batch Complete Status Coil (M0 -> Stack Light Y4)',
+              comment: 'Overload Red Fault Indicator (Y3)',
               chain: [
-                { id: 'n02-c0-q', kind: 'instruction', opcode: 'LD', address: 'C0' },
-                { id: 'n02-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+                { id: 'n02-x5-a', kind: 'instruction', opcode: 'LD', address: 'X5' },
+                { id: 'n02-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
               ],
             },
           ],
@@ -167,23 +202,26 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
     }),
   },
 
-  // 3. Basic: Timed Dosing Station
+  // 03. Basic: Two-Hand Anti-Tie-Down Safety Relay
   {
-    id: 'preset-03-dosing-timer',
+    id: 'preset-03-two-hand-safety',
     code: '03',
-    title: 'Timed Liquid Dosing & Valve Pulse',
+    title: 'Two-Hand Anti-Tie-Down Safety Relay',
     difficulty: 'Basic',
-    category: 'Dosing & Filling',
-    factoryExtensionId: 'sorting-dosing-plant',
-    factoryName: 'Sorting & Dosing Plant 3D',
+    category: 'Machine Safety',
+    factoryExtensionId: 'control-bench-3d',
+    factoryName: 'Industrial Control Panel & Motor Bench 3D',
     plcModelId: 'fx5u-32mr-es',
-    summary: 'Uses On-Delay (TON) and Fixed-Pulse (TP) IEC timers to wait for tote centering under Station A before metering liquid via Y1.',
-    featuredOpcodes: ['TON', 'TP', 'LDP', 'OUT'],
+    summary: 'Requires operator to actuate both Start (X0) and Aux Hand B (X2) within 0.5s (TON T0 K5) to energize output Y0, preventing single-button bypass.',
+    featuredOpcodes: ['TON', 'LDI', 'SET', 'RST'],
     buildProject: () => ({
-      name: '03_Dosing_Timer_StationA.plcproj',
+      name: '03_TwoHand_Safety_Relay.plcproj',
       plcModelId: 'fx5u-32mr-es',
-      factoryExtensionId: 'sorting-dosing-plant',
-      labels: cloneLabels([{ address: 'T1', tagName: 'Valve_Pulse', description: 'Fixed 0.8s Solenoid Open Pulse', dataType: 'TIMER' }]),
+      factoryExtensionId: 'control-bench-3d',
+      labels: controlBenchLabels([
+        { address: 'T0', tagName: 'Window_Tmr', description: '0.5s Simultaneous Anti-Tie-Down Window', dataType: 'TIMER' },
+        { address: 'M0', tagName: 'Tie_Fault', description: 'Single-Hand Timeout Lockout', dataType: 'BIT' },
+      ]),
       customInstructions: [],
       programBlocks: [
         {
@@ -194,47 +232,75 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r03-0000',
               number: '0000',
-              comment: 'Conveyor Drive Seal-In Latch with Safety Interlock',
+              comment: 'Start 0.5s Window Timer When Either Hand Switch Is Held Alone',
               chain: [
                 {
-                  id: 'par-03-m1',
+                  id: 'par-03-one',
                   kind: 'parallel',
                   branches: [
-                    [{ id: 'n03-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
-                    [{ id: 'n03-y0-l', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                    [{ id: 'n03-x0-a', kind: 'instruction', opcode: 'LD', address: 'X0' }],
+                    [{ id: 'n03-x2-a', kind: 'instruction', opcode: 'LD', address: 'X2' }],
                   ],
                 },
-                { id: 'n03-x1', kind: 'instruction', opcode: 'LDI', address: 'X1' },
-                { id: 'n03-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
-                { id: 'n03-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+                { id: 'n03-t0', kind: 'instruction', opcode: 'TON', address: 'T0', preset: 'K5' },
               ],
             },
             {
               id: 'r03-0001',
               number: '0001',
-              comment: 'Centering Debounce (TON T0 K3) -> Fixed Dosing Pulse (TP T1 K8)',
+              comment: 'Latch Anti-Tie-Down Lockout (M0) If Timer Expires Before Both Pressed',
               chain: [
-                { id: 'n03-y0-chk', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n03-x2', kind: 'instruction', opcode: 'LD', address: 'X2' },
-                { id: 'n03-t0', kind: 'instruction', opcode: 'TON', address: 'T0', preset: 'K3' },
-                { id: 'n03-t1', kind: 'instruction', opcode: 'TP', address: 'T1', preset: 'K8' },
+                { id: 'n03-t0-q', kind: 'instruction', opcode: 'LD', address: 'T0' },
+                { id: 'n03-y0-ni', kind: 'instruction', opcode: 'LDI', address: 'Y0' },
+                { id: 'n03-m0-set', kind: 'instruction', opcode: 'SET', address: 'M0' },
               ],
             },
             {
               id: 'r03-0002',
               number: '0002',
-              comment: 'Energize Liquid Dosing ElectroValve (Y1) During Pulse T1',
+              comment: 'Clear Anti-Tie-Down Lockout When Both Hands Released',
               chain: [
-                { id: 'n03-t1-q', kind: 'instruction', opcode: 'LD', address: 'T1' },
-                { id: 'n03-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+                { id: 'n03-x0-r', kind: 'instruction', opcode: 'LDI', address: 'X0' },
+                { id: 'n03-x2-r', kind: 'instruction', opcode: 'LDI', address: 'X2' },
+                { id: 'n03-m0-rst', kind: 'instruction', opcode: 'RST', address: 'M0' },
               ],
             },
             {
               id: 'r03-0003',
               number: '0003',
-              comment: 'Thermal Overload Alarm Output (Y3)',
+              comment: 'Energize Motor (Y0) Only When Both Hands Active, Safe & Overload Healthy',
               chain: [
-                { id: 'n03-x5', kind: 'instruction', opcode: 'LD', address: 'X5' },
+                { id: 'n03-x0-b', kind: 'instruction', opcode: 'LD', address: 'X0' },
+                { id: 'n03-x2-b', kind: 'instruction', opcode: 'LD', address: 'X2' },
+                { id: 'n03-x1-b', kind: 'instruction', opcode: 'LD', address: 'X1' },
+                { id: 'n03-x4-b', kind: 'instruction', opcode: 'LD', address: 'X4' },
+                { id: 'n03-x5-b', kind: 'instruction', opcode: 'LDI', address: 'X5' },
+                { id: 'n03-m0-ni', kind: 'instruction', opcode: 'LDI', address: 'M0' },
+                { id: 'n03-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+              ],
+            },
+            {
+              id: 'r03-0004',
+              number: '0004',
+              comment: 'Green Run Pilot Lamp (Y4) While Two-Hand Output Y0 Active',
+              chain: [
+                { id: 'n03-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n03-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+              ],
+            },
+            {
+              id: 'r03-0005',
+              number: '0005',
+              comment: 'Alarm Red Beacon on Lockout M0 or Thermal Overload X5',
+              chain: [
+                {
+                  id: 'par-03-red',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n03-m0-r', kind: 'instruction', opcode: 'LD', address: 'M0' }],
+                    [{ id: 'n03-x5-r', kind: 'instruction', opcode: 'LD', address: 'X5' }],
+                  ],
+                },
                 { id: 'n03-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
               ],
             },
@@ -244,47 +310,132 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
     }),
   },
 
-  // 4. Intermediate: Dual-Station Sorting & Dosing (Default Factory Cell)
+  // 04. Basic: Toggle Flip-Flop (ALT) & Dual-Timer Tower Beacon
   {
-    id: 'preset-04-sorting-dosing-line',
+    id: 'preset-04-toggle-flash-beacon',
     code: '04',
-    title: 'Dual-Station Sorting, Dosing & Modbus VFD',
-    difficulty: 'Intermediate',
-    category: 'Sorting & Vision',
-    factoryExtensionId: 'sorting-dosing-plant',
-    factoryName: 'Sorting & Dosing Plant 3D',
+    title: 'Pushbutton Flip-Flop (ALT) & Clock Tower',
+    difficulty: 'Basic',
+    category: 'Sequential Lighting',
+    factoryExtensionId: 'control-bench-3d',
+    factoryName: 'Industrial Control Panel & Motor Bench 3D',
     plcModelId: 'fx5u-32mr-es',
-    summary: 'Complete dual-station batching cell combining timed dosing, pneumatic color-reject diversion, RS-485 Modbus VFD speed control, and exit counting.',
-    featuredOpcodes: ['TON', 'MOV', 'ADPRW', 'CTU'],
+    summary: 'Alternate flip-flop (ALT) lets a single Start PB (X0) toggle motor Y0 ON/OFF, while FX5U 1Hz clock SM_CLK drives flashing amber Y1 and pulsed blue lamp Y2.',
+    featuredOpcodes: ['ALT', 'SM_CLK', 'TON', 'OUT'],
     buildProject: () => ({
-      name: '04_Batching_Line01.plcproj',
+      name: '04_Toggle_ALT_Tower_Beacon.plcproj',
       plcModelId: 'fx5u-32mr-es',
-      factoryExtensionId: 'sorting-dosing-plant',
-      programBlocks: structuredClone(DEFAULT_PROGRAM_BLOCKS),
-      labels: structuredClone(DEFAULT_LABELS),
+      factoryExtensionId: 'control-bench-3d',
+      labels: controlBenchLabels([
+        { address: 'M0', tagName: 'Toggle_Run', description: 'Alternate Flip-Flop Motor Latch', dataType: 'BIT' },
+        { address: 'T0', tagName: 'Blue_Dly', description: 'Blue Pilot On-Delay', dataType: 'TIMER' },
+      ]),
       customInstructions: [],
+      programBlocks: [
+        {
+          id: 'blk-04-main',
+          name: 'MAIN_OB1',
+          language: 'LD',
+          rungs: [
+            {
+              id: 'r04-0000',
+              number: '0000',
+              comment: 'Single-Pushbutton Alternate Flip-Flop Toggle (X0 -> ALT M0)',
+              chain: [
+                { id: 'n04-x0', kind: 'instruction', opcode: 'LD', address: 'X0' },
+                { id: 'n04-alt', kind: 'instruction', opcode: 'ALT', address: 'M0' },
+              ],
+            },
+            {
+              id: 'r04-0001',
+              number: '0001',
+              comment: 'Reset Toggle Latch on NC Stop Pressed (LDI X1), E-Stop Drop (LDI X4) or Overload (X5)',
+              chain: [
+                {
+                  id: 'par-04-rst',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n04-x1', kind: 'instruction', opcode: 'LDI', address: 'X1' }],
+                    [{ id: 'n04-x4-ni', kind: 'instruction', opcode: 'LDI', address: 'X4' }],
+                    [{ id: 'n04-x5-rst', kind: 'instruction', opcode: 'LD', address: 'X5' }],
+                  ],
+                },
+                { id: 'n04-m0-rst', kind: 'instruction', opcode: 'RST', address: 'M0' },
+              ],
+            },
+            {
+              id: 'r04-0002',
+              number: '0002',
+              comment: 'Motor Drive (Y0) Follows Flip-Flop State M0 With Safety Interlocks',
+              chain: [
+                { id: 'n04-m0-y0', kind: 'instruction', opcode: 'LD', address: 'M0' },
+                { id: 'n04-x1-run', kind: 'instruction', opcode: 'LD', address: 'X1' },
+                { id: 'n04-x4-run', kind: 'instruction', opcode: 'LD', address: 'X4' },
+                { id: 'n04-x5-run', kind: 'instruction', opcode: 'LDI', address: 'X5' },
+                { id: 'n04-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+              ],
+            },
+            {
+              id: 'r04-0003',
+              number: '0003',
+              comment: '1Hz FX5U Special Relay Clock (SM_CLK) Pulses Amber Signal Y1 While Active',
+              chain: [
+                { id: 'n04-y0-a', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n04-clk', kind: 'instruction', opcode: 'SM_CLK', address: 'SM412' },
+                { id: 'n04-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+              ],
+            },
+            {
+              id: 'r04-0004',
+              number: '0004',
+              comment: 'Blue Ready Lamp (Y2) After 1.0s Settling Timer (TON T0 K10)',
+              chain: [
+                { id: 'n04-y0-b', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n04-t0', kind: 'instruction', opcode: 'TON', address: 'T0', preset: 'K10' },
+                { id: 'n04-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+              ],
+            },
+            {
+              id: 'r04-0005',
+              number: '0005',
+              comment: 'Green Run Pilot Indicator (Y4) While Motor Active',
+              chain: [
+                { id: 'n04-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n04-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+              ],
+            },
+            {
+              id: 'r04-0006',
+              number: '0006',
+              comment: 'Thermal Overload Red Fault Beacon (Y3)',
+              chain: [
+                { id: 'n04-x5-flt', kind: 'instruction', opcode: 'LD', address: 'X5' },
+                { id: 'n04-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
+              ],
+            },
+          ],
+        },
+      ],
     }),
   },
 
-  // 5. Intermediate: Dual-Speed VFD Slow-Down During Dosing
+  // 05. Basic: Forward / Reverse Motor Contactor Interlock
   {
-    id: 'preset-05-dualspeed-vfd-line',
+    id: 'preset-05-fwd-rev-interlock',
     code: '05',
-    title: 'Dual-Speed VFD Ramp & Cycle Counter',
-    difficulty: 'Intermediate',
-    category: 'VFD Motion & Comms',
-    factoryExtensionId: 'sorting-dosing-plant',
-    factoryName: 'Sorting & Dosing Plant 3D',
+    title: 'Reversing Contactor Mutual Interlock',
+    difficulty: 'Basic',
+    category: 'Motor Control',
+    factoryExtensionId: 'control-bench-3d',
+    factoryName: 'Industrial Control Panel & Motor Bench 3D',
     plcModelId: 'fx5u-32mr-es',
-    summary: 'Dynamically switches VFD frequency between 45.0 Hz transport and 18.0 Hz precision dosing speed using MOV + ADPRW Modbus RTU + INC register tally.',
-    featuredOpcodes: ['MOV', 'ADPRW', 'INC', 'LDI'],
+    summary: 'Mutual electrical interlock prevents Forward (Y0) and Reverse (Y1) contactors from energizing simultaneously, with 0.5s dead-time changeover.',
+    featuredOpcodes: ['LD', 'LDI', 'TON', 'OUT'],
     buildProject: () => ({
-      name: '05_DualSpeed_VFD_RS485_Line.plcproj',
+      name: '05_Fwd_Rev_Motor_Interlock.plcproj',
       plcModelId: 'fx5u-32mr-es',
-      factoryExtensionId: 'sorting-dosing-plant',
-      labels: cloneLabels([
-        { address: 'D2', tagName: 'Dose_Cycles', description: 'Total Dosing Valve Activations', dataType: 'WORD' },
-      ]),
+      factoryExtensionId: 'control-bench-3d',
+      labels: controlBenchLabels([{ address: 'T0', tagName: 'Rev_DeadTmr', description: 'Reversing Contactor Delay', dataType: 'TIMER' }]),
       customInstructions: [],
       programBlocks: [
         {
@@ -295,77 +446,84 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r05-0000',
               number: '0000',
-              comment: 'Main Conveyor Motor Seal-In & E-Stop Interlock',
+              comment: 'Forward Contactor Latch (Y0) Mutually Interlocked Against Reverse (Y1)',
               chain: [
                 {
-                  id: 'par-05-m1',
+                  id: 'par-05-fwd',
                   kind: 'parallel',
                   branches: [
                     [{ id: 'n05-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
-                    [{ id: 'n05-y0-l', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                    [{ id: 'n05-y0-s', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
                   ],
                 },
-                { id: 'n05-x1', kind: 'instruction', opcode: 'LDI', address: 'X1' },
+                { id: 'n05-x1', kind: 'instruction', opcode: 'LD', address: 'X1' },
+                { id: 'n05-x2-ni', kind: 'instruction', opcode: 'LDI', address: 'X2' },
+                { id: 'n05-y1-ni', kind: 'instruction', opcode: 'LDI', address: 'Y1' },
                 { id: 'n05-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
+                { id: 'n05-x5-f', kind: 'instruction', opcode: 'LDI', address: 'X5' },
                 { id: 'n05-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
               ],
             },
             {
               id: 'r05-0001',
               number: '0001',
-              comment: 'High-Speed Belt Reference (45.0 Hz) When No Tote in Dosing Zone',
+              comment: 'Reverse Contactor Latch (Y1) Mutually Interlocked Against Forward (Y0)',
               chain: [
-                { id: 'n05-y0-hi', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n05-x2-ni', kind: 'instruction', opcode: 'LDI', address: 'X2' },
-                { id: 'n05-mov-hi', kind: 'instruction', opcode: 'MOV', address: 'K4500', operand2: 'D10' },
+                {
+                  id: 'par-05-rev',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n05-x2', kind: 'instruction', opcode: 'LD', address: 'X2' }],
+                    [{ id: 'n05-y1-s', kind: 'instruction', opcode: 'LD', address: 'Y1' }],
+                  ],
+                },
+                { id: 'n05-x1-r', kind: 'instruction', opcode: 'LD', address: 'X1' },
+                { id: 'n05-x0-ni', kind: 'instruction', opcode: 'LDI', address: 'X0' },
+                { id: 'n05-y0-ni', kind: 'instruction', opcode: 'LDI', address: 'Y0' },
+                { id: 'n05-x4-r', kind: 'instruction', opcode: 'LD', address: 'X4' },
+                { id: 'n05-x5-r', kind: 'instruction', opcode: 'LDI', address: 'X5' },
+                { id: 'n05-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
               ],
             },
             {
               id: 'r05-0002',
               number: '0002',
-              comment: 'Precision Dosing Slow-Down Speed (18.0 Hz) at Station A Sensor',
+              comment: 'Mechanical Holding Brake Release (Y2) While Either Contactor Active',
               chain: [
-                { id: 'n05-y0-lo', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n05-x2-lo', kind: 'instruction', opcode: 'LD', address: 'X2' },
-                { id: 'n05-mov-lo', kind: 'instruction', opcode: 'MOV', address: 'K1800', operand2: 'D10' },
+                {
+                  id: 'par-05-brk',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n05-y0-b', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                    [{ id: 'n05-y1-b', kind: 'instruction', opcode: 'LD', address: 'Y1' }],
+                  ],
+                },
+                { id: 'n05-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
               ],
             },
             {
               id: 'r05-0003',
               number: '0003',
-              comment: 'Station A Dosing Solenoid (Y1) + Cycle Register Increment (INC D2)',
+              comment: 'Green Run Pilot Indicator (Y4) While Either Contactor Active',
               chain: [
-                { id: 'n05-y0-d', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n05-x2-d', kind: 'instruction', opcode: 'LD', address: 'X2' },
-                { id: 'n05-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+                {
+                  id: 'par-05-run',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n05-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                    [{ id: 'n05-y1-g', kind: 'instruction', opcode: 'LD', address: 'Y1' }],
+                  ],
+                },
+                { id: 'n05-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
               ],
             },
             {
               id: 'r05-0004',
               number: '0004',
-              comment: 'Increment Dose Cycle Word Register D2 on Rising Solenoid Pulse',
+              comment: 'Overload Red Beacon (Y3)',
               chain: [
-                { id: 'n05-y1-p', kind: 'instruction', opcode: 'LDP', address: 'Y1' },
-                { id: 'n05-inc-d2', kind: 'instruction', opcode: 'INC', address: 'D2' },
-              ],
-            },
-            {
-              id: 'r05-0005',
-              number: '0005',
-              comment: 'Orange Tote Reject Pusher (Y2) & RS-485 Modbus RTU Command Write',
-              chain: [
-                { id: 'n05-y0-r', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n05-x3', kind: 'instruction', opcode: 'LD', address: 'X3' },
-                { id: 'n05-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
-              ],
-            },
-            {
-              id: 'r05-0006',
-              number: '0006',
-              comment: 'Modbus RTU Ch1 Drive Poll (ADPRW D10)',
-              chain: [
-                { id: 'n05-y0-c', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n05-adprw', kind: 'instruction', opcode: 'ADPRW', address: 'D10', preset: 'H01', operand2: 'H06' },
+                { id: 'n05-x5', kind: 'instruction', opcode: 'LD', address: 'X5' },
+                { id: 'n05-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
               ],
             },
           ],
@@ -374,20 +532,372 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
     }),
   },
 
-  // 6. Intermediate: High-Speed Bottling & Cap Inspection
+  // 06. Basic: Batch Tote Counter & Auto-Stop Line
   {
-    id: 'preset-06-bottling-cap-inspect',
+    id: 'preset-06-batch-counter',
     code: '06',
+    title: 'Batch Tote Counter & Auto-Stop Conveyor',
+    difficulty: 'Basic',
+    category: 'Counting & Batching',
+    factoryExtensionId: 'sorting-dosing-plant',
+    factoryName: 'Sorting & Dosing Plant 3D',
+    plcModelId: 'fx5u-32mr-es',
+    summary: 'Counts exiting totes on X6 with rising-edge CTU (K5 target), halts belt automatically upon completion, and resets cleanly on fresh Start.',
+    featuredOpcodes: ['LDP', 'CTU', 'RST', 'OUT'],
+    buildProject: () => ({
+      name: '06_Batch_Counter_AutoStop.plcproj',
+      plcModelId: 'fx5u-32mr-es',
+      factoryExtensionId: 'sorting-dosing-plant',
+      labels: cloneLabels([{ address: 'M0', tagName: 'Batch_Done', description: '5-Piece Batch Target Reached', dataType: 'BIT' }]),
+      customInstructions: [],
+      programBlocks: [
+        {
+          id: 'blk-06-main',
+          name: 'MAIN_OB1',
+          language: 'LD',
+          rungs: [
+            {
+              id: 'r06-0000',
+              number: '0000',
+              comment: 'Reset Batch Counter C0 on Fresh Start Pushbutton Edge',
+              chain: [
+                { id: 'n06-x0-rst', kind: 'instruction', opcode: 'LDP', address: 'X0' },
+                { id: 'n06-c0-rst', kind: 'instruction', opcode: 'RST', address: 'C0' },
+              ],
+            },
+            {
+              id: 'r06-0001',
+              number: '0001',
+              comment: 'Conveyor Run Latch — Automatically Stops when C0 Batch Target Done',
+              chain: [
+                {
+                  id: 'par-06-run',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n06-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
+                    [{ id: 'n06-y0-seal', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                  ],
+                },
+                { id: 'n06-x1', kind: 'instruction', opcode: 'LD', address: 'X1' },
+                { id: 'n06-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
+                { id: 'n06-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
+                { id: 'n06-c0-nc', kind: 'instruction', opcode: 'LDI', address: 'C0' },
+                { id: 'n06-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+              ],
+            },
+            {
+              id: 'r06-0002',
+              number: '0002',
+              comment: 'Station A Dosing Solenoid (Y1) & Station B Pneumatic Sorter (Y2)',
+              chain: [
+                { id: 'n06-y0-d', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n06-x2', kind: 'instruction', opcode: 'LD', address: 'X2' },
+                { id: 'n06-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+              ],
+            },
+            {
+              id: 'r06-0003',
+              number: '0003',
+              comment: 'Station B Reject Pusher (Y2) on Orange Tote Sensor (X3)',
+              chain: [
+                { id: 'n06-y0-r', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n06-x3', kind: 'instruction', opcode: 'LD', address: 'X3' },
+                { id: 'n06-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+              ],
+            },
+            {
+              id: 'r06-0004',
+              number: '0004',
+              comment: 'Exit Photoeye Rising Edge (X6) Increments Up-Counter C0 (Target K5)',
+              chain: [
+                { id: 'n06-x6', kind: 'instruction', opcode: 'LDP', address: 'X6' },
+                { id: 'n06-c0', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K5' },
+              ],
+            },
+            {
+              id: 'r06-0005',
+              number: '0005',
+              comment: 'Latch Batch_Done Bit (M0) on Target Count (C0)',
+              chain: [
+                { id: 'n06-c0-q', kind: 'instruction', opcode: 'LD', address: 'C0' },
+                { id: 'n06-m0-out', kind: 'instruction', opcode: 'OUT', address: 'M0' },
+              ],
+            },
+            {
+              id: 'r06-0006',
+              number: '0006',
+              comment: 'Green Run Stack Beacon (Y4) & Overload Fault Beacon (Y3)',
+              chain: [
+                { id: 'n06-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n06-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+              ],
+            },
+            {
+              id: 'r06-0007',
+              number: '0007',
+              comment: 'Thermal Overload Fault Alarm Beacon (Y3)',
+              chain: [
+                { id: 'n06-x5-flt', kind: 'instruction', opcode: 'LD', address: 'X5' },
+                { id: 'n06-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+  },
+
+  // 07. Basic: Timed Dosing Station
+  {
+    id: 'preset-07-dosing-timer',
+    code: '07',
+    title: 'Timed Liquid Dosing & Valve Pulse',
+    difficulty: 'Basic',
+    category: 'Dosing & Filling',
+    factoryExtensionId: 'sorting-dosing-plant',
+    factoryName: 'Sorting & Dosing Plant 3D',
+    plcModelId: 'fx5u-32mr-es',
+    summary: 'Uses On-Delay (TON) and Fixed-Pulse (TP) IEC timers to wait for tote centering under Station A before metering liquid via solenoid Y1.',
+    featuredOpcodes: ['TON', 'TP', 'LDP', 'OUT'],
+    buildProject: () => ({
+      name: '07_Dosing_Timer_StationA.plcproj',
+      plcModelId: 'fx5u-32mr-es',
+      factoryExtensionId: 'sorting-dosing-plant',
+      labels: cloneLabels([{ address: 'T1', tagName: 'Valve_Pulse', description: 'Fixed 0.8s Solenoid Open Pulse', dataType: 'TIMER' }]),
+      customInstructions: [],
+      programBlocks: [
+        {
+          id: 'blk-07-main',
+          name: 'MAIN_OB1',
+          language: 'LD',
+          rungs: [
+            {
+              id: 'r07-0000',
+              number: '0000',
+              comment: 'Conveyor Drive Seal-In Latch with Safety Interlock',
+              chain: [
+                {
+                  id: 'par-07-m1',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n07-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
+                    [{ id: 'n07-y0-l', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                  ],
+                },
+                { id: 'n07-x1', kind: 'instruction', opcode: 'LD', address: 'X1' },
+                { id: 'n07-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
+                { id: 'n07-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
+                { id: 'n07-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+              ],
+            },
+            {
+              id: 'r07-0001',
+              number: '0001',
+              comment: 'Centering Debounce (TON T0 K3) -> Fixed Dosing Pulse (TP T1 K8)',
+              chain: [
+                { id: 'n07-y0-chk', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n07-x2', kind: 'instruction', opcode: 'LD', address: 'X2' },
+                { id: 'n07-t0', kind: 'instruction', opcode: 'TON', address: 'T0', preset: 'K3' },
+                { id: 'n07-t1', kind: 'instruction', opcode: 'TP', address: 'T1', preset: 'K8' },
+              ],
+            },
+            {
+              id: 'r07-0002',
+              number: '0002',
+              comment: 'Energize Liquid Dosing ElectroValve (Y1) During Pulse T1',
+              chain: [
+                { id: 'n07-y0-v', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n07-t1-q', kind: 'instruction', opcode: 'LD', address: 'T1' },
+                { id: 'n07-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+              ],
+            },
+            {
+              id: 'r07-0003',
+              number: '0003',
+              comment: 'Station B Pneumatic Reject Pusher (Y2) on Vision Sensor (X3)',
+              chain: [
+                { id: 'n07-y0-r', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n07-x3', kind: 'instruction', opcode: 'LD', address: 'X3' },
+                { id: 'n07-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+              ],
+            },
+            {
+              id: 'r07-0004',
+              number: '0004',
+              comment: 'Green Run Stack Beacon (Y4) While Conveyor Drive Active',
+              chain: [
+                { id: 'n07-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n07-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+              ],
+            },
+            {
+              id: 'r07-0005',
+              number: '0005',
+              comment: 'Thermal Overload Alarm Output (Y3)',
+              chain: [
+                { id: 'n07-x5-flt', kind: 'instruction', opcode: 'LD', address: 'X5' },
+                { id: 'n07-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+  },
+
+  // 08. Intermediate: Dual-Station Sorting & Dosing (Default Factory Cell)
+  {
+    id: 'preset-08-sorting-dosing-line',
+    code: '08',
+    title: 'Dual-Station Sorting, Dosing & Modbus VFD',
+    difficulty: 'Intermediate',
+    category: 'Sorting & Vision',
+    factoryExtensionId: 'sorting-dosing-plant',
+    factoryName: 'Sorting & Dosing Plant 3D',
+    plcModelId: 'fx5u-32mr-es',
+    summary: 'Complete dual-station batching cell combining timed dosing, pneumatic color-reject diversion, RS-485 Modbus VFD speed control, and exit counting.',
+    featuredOpcodes: ['TON', 'MOV', 'ADPRW', 'CTU'],
+    buildProject: () => ({
+      name: '08_Batching_Line01.plcproj',
+      plcModelId: 'fx5u-32mr-es',
+      factoryExtensionId: 'sorting-dosing-plant',
+      programBlocks: structuredClone(DEFAULT_PROGRAM_BLOCKS),
+      labels: structuredClone(DEFAULT_LABELS),
+      customInstructions: [],
+    }),
+  },
+
+  // 09. Intermediate: Dual-Speed VFD Ramp & Cycle Counter
+  {
+    id: 'preset-09-dualspeed-vfd-line',
+    code: '09',
+    title: 'Dual-Speed VFD Ramp & Cycle Counter',
+    difficulty: 'Intermediate',
+    category: 'VFD Motion & Comms',
+    factoryExtensionId: 'sorting-dosing-plant',
+    factoryName: 'Sorting & Dosing Plant 3D',
+    plcModelId: 'fx5u-32mr-es',
+    summary: 'Smoothly ramps VFD frequency between 45.0 Hz transport and 18.0 Hz dosing speed using RAMP + ADPRW Modbus RTU + INC dosing cycle tally.',
+    featuredOpcodes: ['RAMP', 'ADPRW', 'INC', 'OUT'],
+    buildProject: () => ({
+      name: '09_DualSpeed_VFD_Ramp.plcproj',
+      plcModelId: 'fx5u-32mr-es',
+      factoryExtensionId: 'sorting-dosing-plant',
+      labels: cloneLabels([
+        { address: 'D2', tagName: 'Dose_Cycles', description: 'Total Dosing Valve Activations', dataType: 'WORD' },
+      ]),
+      customInstructions: [],
+      programBlocks: [
+        {
+          id: 'blk-09-main',
+          name: 'MAIN_OB1',
+          language: 'LD',
+          rungs: [
+            {
+              id: 'r09-0000',
+              number: '0000',
+              comment: 'Main Conveyor Motor Seal-In & E-Stop Interlock',
+              chain: [
+                {
+                  id: 'par-09-m1',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n09-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
+                    [{ id: 'n09-y0-l', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                  ],
+                },
+                { id: 'n09-x1', kind: 'instruction', opcode: 'LD', address: 'X1' },
+                { id: 'n09-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
+                { id: 'n09-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
+                { id: 'n09-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+              ],
+            },
+            {
+              id: 'r09-0001',
+              number: '0001',
+              comment: 'Ramp VFD Speed Smoothly Between 45.0 Hz (X2 Clear) & 18.0 Hz (Dosing)',
+              chain: [
+                { id: 'n09-y0-r', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n09-x2-ni', kind: 'instruction', opcode: 'LDI', address: 'X2' },
+                { id: 'n09-ramp', kind: 'instruction', opcode: 'RAMP', address: 'K1800', preset: 'K8', operand2: 'K4500', operand3: 'D10' },
+              ],
+            },
+            {
+              id: 'r09-0002',
+              number: '0002',
+              comment: 'Station A Dosing Solenoid (Y1)',
+              chain: [
+                { id: 'n09-y0-d', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n09-x2-d', kind: 'instruction', opcode: 'LD', address: 'X2' },
+                { id: 'n09-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+              ],
+            },
+            {
+              id: 'r09-0003',
+              number: '0003',
+              comment: 'Increment Dose Cycle Word Register D2 on Rising Solenoid Pulse',
+              chain: [
+                { id: 'n09-y1-p', kind: 'instruction', opcode: 'LDP', address: 'Y1' },
+                { id: 'n09-inc-d2', kind: 'instruction', opcode: 'INC', address: 'D2' },
+              ],
+            },
+            {
+              id: 'r09-0004',
+              number: '0004',
+              comment: 'Orange Tote Reject Pusher (Y2)',
+              chain: [
+                { id: 'n09-y0-s', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n09-x3', kind: 'instruction', opcode: 'LD', address: 'X3' },
+                { id: 'n09-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+              ],
+            },
+            {
+              id: 'r09-0005',
+              number: '0005',
+              comment: 'Modbus RTU Ch1 Drive Poll (ADPRW D10)',
+              chain: [
+                { id: 'n09-y0-c', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n09-adprw', kind: 'instruction', opcode: 'ADPRW', address: 'D10', preset: 'H01', operand2: 'H06' },
+              ],
+            },
+            {
+              id: 'r09-0006',
+              number: '0006',
+              comment: 'Green Run Stack Beacon (Y4)',
+              chain: [
+                { id: 'n09-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n09-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+              ],
+            },
+            {
+              id: 'r09-0007',
+              number: '0007',
+              comment: 'Thermal Overload Fault Alarm Beacon (Y3)',
+              chain: [
+                { id: 'n09-x5-flt', kind: 'instruction', opcode: 'LD', address: 'X5' },
+                { id: 'n09-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+  },
+
+  // 10. Intermediate: High-Speed Bottling & Cap Inspection
+  {
+    id: 'preset-10-bottling-cap-inspect',
+    code: '10',
     title: 'High-Speed Bottling & Cap Defect Line',
     difficulty: 'Intermediate',
     category: 'Bottling & Packaging',
     factoryExtensionId: 'bottling-fill-line',
     factoryName: 'Bottling & Cap Inspection Line 3D',
     plcModelId: 'fx5u-32mr-es',
-    summary: 'High-speed bottle filling with fixed TP nozzle pulse, TOF extended diverter stroke for missing-cap bottles, and SPD exit throughput telemetry.',
+    summary: 'High-speed bottle filling with fixed TP nozzle pulse, TOF extended diverter stroke for uncapped bottles, and SPD exit throughput telemetry.',
     featuredOpcodes: ['TP', 'TOF', 'SPD', 'CTU'],
     buildProject: () => ({
-      name: '06_HighSpeed_Bottling_CapInspect.plcproj',
+      name: '10_HighSpeed_Bottling_CapInspect.plcproj',
       plcModelId: 'fx5u-32mr-es',
       factoryExtensionId: 'bottling-fill-line',
       labels: [
@@ -402,6 +912,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
         { address: 'Y1', tagName: 'Fill_Valve', description: 'Bottle Fill Head Solenoid', pinBinding: 'Fill_Head_Valve_Y1', dataType: 'BIT' },
         { address: 'Y2', tagName: 'Reject_Arm', description: 'Defective Bottle Diverter Arm', pinBinding: 'Reject_Arm_Y2', dataType: 'BIT' },
         { address: 'Y3', tagName: 'Fault_Beacon', description: 'Bottling Line Alarm Beacon', pinBinding: 'Alarm_Stack_Red', dataType: 'BIT' },
+        { address: 'Y4', tagName: 'Run_Green', description: 'Line Running Green Light', pinBinding: 'Run_Stack_Green', dataType: 'BIT' },
         { address: 'D10', tagName: 'VFD_Speed_Hz', description: 'Bottling Speed Reference', pinBinding: 'VFD_Speed_Reference', dataType: 'WORD' },
         { address: 'D30', tagName: 'Line_BPM', description: 'High-Speed Pulse Density Rate', dataType: 'WORD' },
         { address: 'C0', tagName: 'Case_Count', description: '24-Bottle Case Counter', dataType: 'COUNTER' },
@@ -409,66 +920,85 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
       customInstructions: [],
       programBlocks: [
         {
-          id: 'blk-06-main',
+          id: 'blk-10b-main',
           name: 'MAIN_OB1',
           language: 'LD',
           rungs: [
             {
-              id: 'r06-0000',
+              id: 'r10b-0000',
               number: '0000',
               comment: 'Bottling Conveyor Drive Latch & Safety Loop',
               chain: [
                 {
-                  id: 'par-06-m1',
+                  id: 'par-10b-m1',
                   kind: 'parallel',
                   branches: [
-                    [{ id: 'n06-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
-                    [{ id: 'n06-y0-l', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                    [{ id: 'n10b-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
+                    [{ id: 'n10b-y0-l', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
                   ],
                 },
-                { id: 'n06-x1', kind: 'instruction', opcode: 'LDI', address: 'X1' },
-                { id: 'n06-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
-                { id: 'n06-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+                { id: 'n10b-x1', kind: 'instruction', opcode: 'LD', address: 'X1' },
+                { id: 'n10b-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
+                { id: 'n10b-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
+                { id: 'n10b-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
               ],
             },
             {
-              id: 'r06-0001',
+              id: 'r10b-0001',
               number: '0001',
               comment: 'Fixed-Time Liquid Fill Pulse (TP T0 K6) -> Fill Head Solenoid Y1',
               chain: [
-                { id: 'n06-y0-f', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n06-x2', kind: 'instruction', opcode: 'LD', address: 'X2' },
-                { id: 'n06-t0', kind: 'instruction', opcode: 'TP', address: 'T0', preset: 'K6' },
-                { id: 'n06-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+                { id: 'n10b-y0-f', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n10b-x2', kind: 'instruction', opcode: 'LD', address: 'X2' },
+                { id: 'n10b-t0', kind: 'instruction', opcode: 'TP', address: 'T0', preset: 'K6' },
+                { id: 'n10b-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
               ],
             },
             {
-              id: 'r06-0002',
+              id: 'r10b-0002',
               number: '0002',
               comment: 'Extended Pneumatic Reject Arm Hold (TOF T1 K4) on Missing Cap',
               chain: [
-                { id: 'n06-y0-r', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n06-x3', kind: 'instruction', opcode: 'LD', address: 'X3' },
-                { id: 'n06-t1', kind: 'instruction', opcode: 'TOF', address: 'T1', preset: 'K4' },
-                { id: 'n06-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+                { id: 'n10b-y0-r', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n10b-x3', kind: 'instruction', opcode: 'LD', address: 'X3' },
+                { id: 'n10b-t1', kind: 'instruction', opcode: 'TOF', address: 'T1', preset: 'K4' },
+                { id: 'n10b-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
               ],
             },
             {
-              id: 'r06-0003',
+              id: 'r10b-0003',
               number: '0003',
-              comment: 'High-Speed Bottle Throughput (SPD X6 -> D30) & 24-Bottle Case Counter',
+              comment: 'High-Speed Bottle Throughput (SPD X6 -> D30)',
               chain: [
-                { id: 'n06-y0-s', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n06-spd', kind: 'instruction', opcode: 'SPD', address: 'X6', preset: 'K1000', operand2: 'D30' },
+                { id: 'n10b-y0-s', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n10b-spd', kind: 'instruction', opcode: 'SPD', address: 'X6', preset: 'K1000', operand2: 'D30' },
               ],
             },
             {
-              id: 'r06-0004',
+              id: 'r10b-0004',
               number: '0004',
               comment: '24-Bottle Case Production Counter (CTU C0 K24)',
               chain: [
-                { id: 'n06-x6-c', kind: 'instruction', opcode: 'LDP', address: 'X6' },
-                { id: 'n06-c0', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K24' },
+                { id: 'n10b-x6-c', kind: 'instruction', opcode: 'LDP', address: 'X6' },
+                { id: 'n10b-c0', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K24' },
+              ],
+            },
+            {
+              id: 'r10b-0005',
+              number: '0005',
+              comment: 'Line Running Green Beacon (Y4)',
+              chain: [
+                { id: 'n10b-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n10b-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+              ],
+            },
+            {
+              id: 'r10b-0006',
+              number: '0006',
+              comment: 'Bottling Drive Thermal Overload Alarm (Y3)',
+              chain: [
+                { id: 'n10b-x5-flt', kind: 'instruction', opcode: 'LD', address: 'X5' },
+                { id: 'n10b-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
               ],
             },
           ],
@@ -477,20 +1007,20 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
     }),
   },
 
-  // 7. Intermediate: 3-Axis Gantry Pick & Place Palletizer
+  // 11. Intermediate: 3-Axis Gantry Pick & Place Palletizer
   {
-    id: 'preset-07-gantry-pick-place',
-    code: '07',
+    id: 'preset-11-gantry-pick-place',
+    code: '11',
     title: '3-Axis Gantry Pick & Place Palletizer',
     difficulty: 'Intermediate',
     category: 'Robotics & Palletizing',
     factoryExtensionId: 'pick-place-palletizer',
     factoryName: 'Gantry Pick & Place Palletizer 3D',
     plcModelId: 'fx5u-32mr-es',
-    summary: 'Sequential SFC-style Ladder step state machine (M0–M2) orchestrating infeed belt, Z-axis vacuum gripper, X-bridge shuttle, and pallet counter.',
+    summary: 'Sequential SFC-style Ladder step state machine (M0–M2) orchestrating infeed belt, Z-axis vacuum gripper, X-bridge shuttle, and 2-tier pallet counter.',
     featuredOpcodes: ['SET', 'ZRST', 'TON', 'CTU'],
     buildProject: () => ({
-      name: '07_Gantry_PickPlace_Palletizer.plcproj',
+      name: '11_Gantry_PickPlace_Palletizer.plcproj',
       plcModelId: 'fx5u-32mr-es',
       factoryExtensionId: 'pick-place-palletizer',
       labels: [
@@ -505,6 +1035,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
         { address: 'Y1', tagName: 'Z_Vacuum', description: 'Z-Axis Down & Vacuum Suction', pinBinding: 'Gantry_Z_Vacuum_Y1', dataType: 'BIT' },
         { address: 'Y2', tagName: 'X_Shuttle', description: 'X-Axis Shuttle to Pallet', pinBinding: 'Gantry_X_Shuttle_Y2', dataType: 'BIT' },
         { address: 'Y3', tagName: 'Fault_Beacon', description: 'Cell Red Alarm Beacon', pinBinding: 'Alarm_Stack_Red', dataType: 'BIT' },
+        { address: 'Y4', tagName: 'Run_Green', description: 'Cell Green Running Beacon', pinBinding: 'Run_Stack_Green', dataType: 'BIT' },
         { address: 'M0', tagName: 'Auto_Run', description: 'Cell Automatic Cycle Active', dataType: 'BIT' },
         { address: 'M1', tagName: 'Step_Grip', description: 'Step 1: Z-Grip Part at Infeed', dataType: 'BIT' },
         { address: 'M2', tagName: 'Step_Carry', description: 'Step 2: X-Traverse to Pallet', dataType: 'BIT' },
@@ -513,102 +1044,123 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
       customInstructions: [],
       programBlocks: [
         {
-          id: 'blk-07-main',
+          id: 'blk-11-main',
           name: 'MAIN_OB1',
           language: 'LD',
           rungs: [
             {
-              id: 'r07-0000',
+              id: 'r11-0000',
               number: '0000',
               comment: 'Cell Automatic Cycle Seal-In (M0) with Safety Light Curtain',
               chain: [
                 {
-                  id: 'par-07-auto',
+                  id: 'par-11-auto',
                   kind: 'parallel',
                   branches: [
-                    [{ id: 'n07-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
-                    [{ id: 'n07-m0-l', kind: 'instruction', opcode: 'LD', address: 'M0' }],
+                    [{ id: 'n11-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
+                    [{ id: 'n11-m0-l', kind: 'instruction', opcode: 'LD', address: 'M0' }],
                   ],
                 },
-                { id: 'n07-x1', kind: 'instruction', opcode: 'LDI', address: 'X1' },
-                { id: 'n07-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
-                { id: 'n07-m0', kind: 'instruction', opcode: 'OUT', address: 'M0' },
+                { id: 'n11-x1', kind: 'instruction', opcode: 'LD', address: 'X1' },
+                { id: 'n11-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
+                { id: 'n11-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
+                { id: 'n11-m0', kind: 'instruction', opcode: 'OUT', address: 'M0' },
               ],
             },
             {
-              id: 'r07-0001',
+              id: 'r11-0001',
               number: '0001',
-              comment: 'Run Infeed Belt (Y0) While Auto Active and No Part Blocked in Pick Zone',
+              comment: 'Run Infeed Belt (Y0) While Auto Active & Shuttle Not Carrying',
               chain: [
-                { id: 'n07-m0-b', kind: 'instruction', opcode: 'LD', address: 'M0' },
-                { id: 'n07-m2-ni', kind: 'instruction', opcode: 'LDI', address: 'M2' },
-                { id: 'n07-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+                { id: 'n11-m0-b', kind: 'instruction', opcode: 'LD', address: 'M0' },
+                { id: 'n11-m2-ni', kind: 'instruction', opcode: 'LDI', address: 'M2' },
+                { id: 'n11-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
               ],
             },
             {
-              id: 'r07-0002',
+              id: 'r11-0002',
               number: '0002',
               comment: 'Step 1: Latch Z-Grip (M1) When Part Arrives & Bridge Is Home',
               chain: [
-                { id: 'n07-m0-s1', kind: 'instruction', opcode: 'LD', address: 'M0' },
-                { id: 'n07-x2-s1', kind: 'instruction', opcode: 'LD', address: 'X2' },
-                { id: 'n07-x3-home', kind: 'instruction', opcode: 'LDI', address: 'X3' },
-                { id: 'n07-m1-set', kind: 'instruction', opcode: 'SET', address: 'M1' },
+                { id: 'n11-m0-s1', kind: 'instruction', opcode: 'LD', address: 'M0' },
+                { id: 'n11-x2-s1', kind: 'instruction', opcode: 'LD', address: 'X2' },
+                { id: 'n11-x3-home', kind: 'instruction', opcode: 'LDI', address: 'X3' },
+                { id: 'n11-m1-set', kind: 'instruction', opcode: 'SET', address: 'M1' },
               ],
             },
             {
-              id: 'r07-0003',
+              id: 'r11-0003',
               number: '0003',
               comment: 'Wait 0.6s for Vacuum Seal (TON T0 K6) -> Advance to X-Traverse Step (M2)',
               chain: [
-                { id: 'n07-m1-t0', kind: 'instruction', opcode: 'LD', address: 'M1' },
-                { id: 'n07-t0', kind: 'instruction', opcode: 'TON', address: 'T0', preset: 'K6' },
-                { id: 'n07-m2-set', kind: 'instruction', opcode: 'SET', address: 'M2' },
+                { id: 'n11-m1-t0', kind: 'instruction', opcode: 'LD', address: 'M1' },
+                { id: 'n11-t0', kind: 'instruction', opcode: 'TON', address: 'T0', preset: 'K6' },
+                { id: 'n11-m2-set', kind: 'instruction', opcode: 'SET', address: 'M2' },
               ],
             },
             {
-              id: 'r07-0004',
+              id: 'r11-0004',
               number: '0004',
               comment: 'Hold Vacuum Gripper (Y1) Throughout Grip & Traverse Steps (M1 OR M2)',
               chain: [
                 {
-                  id: 'par-07-vac',
+                  id: 'par-11-vac',
                   kind: 'parallel',
                   branches: [
-                    [{ id: 'n07-m1-v', kind: 'instruction', opcode: 'LD', address: 'M1' }],
-                    [{ id: 'n07-m2-v', kind: 'instruction', opcode: 'LD', address: 'M2' }],
+                    [{ id: 'n11-m1-v', kind: 'instruction', opcode: 'LD', address: 'M1' }],
+                    [{ id: 'n11-m2-v', kind: 'instruction', opcode: 'LD', address: 'M2' }],
                   ],
                 },
-                { id: 'n07-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+                { id: 'n11-m0-v', kind: 'instruction', opcode: 'LD', address: 'M0' },
+                { id: 'n11-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
               ],
             },
             {
-              id: 'r07-0005',
+              id: 'r11-0005',
               number: '0005',
               comment: 'Drive Gantry X-Shuttle (Y2) Over to Output Pallet During Step M2',
               chain: [
-                { id: 'n07-m2-x', kind: 'instruction', opcode: 'LD', address: 'M2' },
-                { id: 'n07-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+                { id: 'n11-m0-x', kind: 'instruction', opcode: 'LD', address: 'M0' },
+                { id: 'n11-m2-x', kind: 'instruction', opcode: 'LD', address: 'M2' },
+                { id: 'n11-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
               ],
             },
             {
-              id: 'r07-0006',
+              id: 'r11-0006',
               number: '0006',
-              comment: 'Over Pallet Settled (T1 K6) -> Release Vacuum & Zone Reset Cycle Bits (ZRST M1..M2)',
+              comment: 'Over Pallet Settled (T1 K6) -> Release Vacuum & Zone Reset Cycle Bits',
               chain: [
-                { id: 'n07-m2-d', kind: 'instruction', opcode: 'LD', address: 'M2' },
-                { id: 'n07-x3-d', kind: 'instruction', opcode: 'LD', address: 'X3' },
-                { id: 'n07-t1', kind: 'instruction', opcode: 'TON', address: 'T1', preset: 'K6' },
-                { id: 'n07-zrst', kind: 'instruction', opcode: 'ZRST', address: 'M1', operand2: 'M2' },
+                { id: 'n11-m2-d', kind: 'instruction', opcode: 'LD', address: 'M2' },
+                { id: 'n11-x3-d', kind: 'instruction', opcode: 'LD', address: 'X3' },
+                { id: 'n11-t1', kind: 'instruction', opcode: 'TON', address: 'T1', preset: 'K6' },
+                { id: 'n11-zrst', kind: 'instruction', opcode: 'ZRST', address: 'M1', operand2: 'M2' },
               ],
             },
             {
-              id: 'r07-0007',
+              id: 'r11-0007',
               number: '0007',
-              comment: 'Count Completed Pallet Drops (CTU C0 K4)',
+              comment: 'Count Completed Pallet Drops (CTU C0 K8)',
               chain: [
-                { id: 'n07-x6-p', kind: 'instruction', opcode: 'LDP', address: 'X6' },
-                { id: 'n07-c0-p', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K4' },
+                { id: 'n11-x6-p', kind: 'instruction', opcode: 'LDP', address: 'X6' },
+                { id: 'n11-c0-p', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K8' },
+              ],
+            },
+            {
+              id: 'r11-0008',
+              number: '0008',
+              comment: 'Cell Green Running Beacon (Y4)',
+              chain: [
+                { id: 'n11-m0-g', kind: 'instruction', opcode: 'LD', address: 'M0' },
+                { id: 'n11-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+              ],
+            },
+            {
+              id: 'r11-0009',
+              number: '0009',
+              comment: 'Servo Overload Fault Red Beacon (Y3)',
+              chain: [
+                { id: 'n11-x5-flt', kind: 'instruction', opcode: 'LD', address: 'X5' },
+                { id: 'n11-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
               ],
             },
           ],
@@ -617,10 +1169,346 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
     }),
   },
 
-  // 8. Advanced: Closed-Loop Analog Level SCL + PID Controller
+  // 12. Intermediate: Rotary Indexing & Stamping Press Cell
   {
-    id: 'preset-08-tank-pid-analog',
-    code: '08',
+    id: 'preset-12-rotary-press-cell',
+    code: '12',
+    title: 'Rotary Indexing & Stamping Press Sequence',
+    difficulty: 'Intermediate',
+    category: 'Assembly & Forming',
+    factoryExtensionId: 'rotary-press-cell',
+    factoryName: 'Rotary Indexing & Stamping Press 3D',
+    plcModelId: 'fx5u-32mr-es',
+    summary: 'Coordinates a 6-station rotary indexer (Y0) with pneumatic press ram (Y1) timed by TON, automatic eject cylinder (Y2), and part exit counter C0.',
+    featuredOpcodes: ['TON', 'TP', 'LDP', 'CTU'],
+    buildProject: () => ({
+      name: '12_Rotary_Index_Stamping_Press.plcproj',
+      plcModelId: 'fx5u-32mr-es',
+      factoryExtensionId: 'rotary-press-cell',
+      labels: rotaryLabels([
+        { address: 'T0', tagName: 'Press_Dwell', description: 'Stamping Hold Timer', dataType: 'TIMER' },
+        { address: 'T1', tagName: 'Eject_Pulse', description: 'Eject Cylinder Pulse', dataType: 'TIMER' },
+        { address: 'C0', tagName: 'Stamped_Qty', description: 'Finished Stamped Parts', dataType: 'COUNTER' },
+      ]),
+      customInstructions: [],
+      programBlocks: [
+        {
+          id: 'blk-12-main',
+          name: 'MAIN_OB1',
+          language: 'LD',
+          rungs: [
+            {
+              id: 'r12-0000',
+              number: '0000',
+              comment: 'Rotary Indexer Table Drive Latch (Y0) with Safety Light Curtain',
+              chain: [
+                {
+                  id: 'par-12-m1',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n12-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
+                    [{ id: 'n12-y0-l', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                  ],
+                },
+                { id: 'n12-x1', kind: 'instruction', opcode: 'LD', address: 'X1' },
+                { id: 'n12-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
+                { id: 'n12-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
+                { id: 'n12-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+              ],
+            },
+            {
+              id: 'r12-0001',
+              number: '0001',
+              comment: 'Fire Pneumatic Press Ram (Y1) When Part Enters Station (X2 -> TP T0 K5)',
+              chain: [
+                { id: 'n12-y0-p', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n12-x2', kind: 'instruction', opcode: 'LD', address: 'X2' },
+                { id: 'n12-t0', kind: 'instruction', opcode: 'TP', address: 'T0', preset: 'K5' },
+                { id: 'n12-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+              ],
+            },
+            {
+              id: 'r12-0002',
+              number: '0002',
+              comment: 'Pulse Finished-Part Eject Cylinder (Y2) on Press Down Confirmation (X3)',
+              chain: [
+                { id: 'n12-y0-e', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n12-x3', kind: 'instruction', opcode: 'LD', address: 'X3' },
+                { id: 'n12-t1', kind: 'instruction', opcode: 'TP', address: 'T1', preset: 'K8' },
+                { id: 'n12-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+              ],
+            },
+            {
+              id: 'r12-0003',
+              number: '0003',
+              comment: 'Count Finished Stamped Parts at Chute Sensor (X6 -> CTU C0 K20)',
+              chain: [
+                { id: 'n12-x6', kind: 'instruction', opcode: 'LDP', address: 'X6' },
+                { id: 'n12-c0', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K20' },
+              ],
+            },
+            {
+              id: 'r12-0004',
+              number: '0004',
+              comment: 'Cell Green Running Beacon (Y4)',
+              chain: [
+                { id: 'n12-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n12-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+              ],
+            },
+            {
+              id: 'r12-0005',
+              number: '0005',
+              comment: 'Overload Red Fault Beacon (Y3)',
+              chain: [
+                { id: 'n12-x5-f', kind: 'instruction', opcode: 'LD', address: 'X5' },
+                { id: 'n12-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+  },
+
+  // 13. Intermediate: Bit-Shift Conveyor Tracking (SFTL) & Bit Flags (BSET)
+  {
+    id: 'preset-13-sftl-conveyor-tracking',
+    code: '13',
+    title: 'Bit-Shift Tote Tracking (SFTL) & Flags',
+    difficulty: 'Intermediate',
+    category: 'Shift Register Tracking',
+    factoryExtensionId: 'sorting-dosing-plant',
+    factoryName: 'Sorting & Dosing Plant 3D',
+    plcModelId: 'fx5u-32mr-es',
+    summary: 'Uses SFTL bit-shift register (M10–M13) to track inspected totes along conveyor stations and packs live station status bits into word D20 via BSET/BRST.',
+    featuredOpcodes: ['SFTL', 'BSET', 'BRST', 'OUT'],
+    buildProject: () => ({
+      name: '13_BitShift_SFTL_Tracking.plcproj',
+      plcModelId: 'fx5u-32mr-es',
+      factoryExtensionId: 'sorting-dosing-plant',
+      labels: cloneLabels([
+        { address: 'M10', tagName: 'Shift_Bit0', description: 'Conveyor Zone 0 Bit', dataType: 'BIT' },
+        { address: 'M11', tagName: 'Shift_Bit1', description: 'Conveyor Zone 1 Bit', dataType: 'BIT' },
+        { address: 'M12', tagName: 'Shift_Bit2', description: 'Conveyor Zone 2 Bit', dataType: 'BIT' },
+        { address: 'D20', tagName: 'Zone_Flags', description: 'Bit-Packed Zone Status Word', dataType: 'WORD' },
+      ]),
+      customInstructions: [],
+      programBlocks: [
+        {
+          id: 'blk-13-main',
+          name: 'MAIN_OB1',
+          language: 'LD',
+          rungs: [
+            {
+              id: 'r13-0000',
+              number: '0000',
+              comment: 'Conveyor Motor Run Latch & Safety Interlock',
+              chain: [
+                {
+                  id: 'par-13-m1',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n13-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
+                    [{ id: 'n13-y0-l', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                  ],
+                },
+                { id: 'n13-x1', kind: 'instruction', opcode: 'LD', address: 'X1' },
+                { id: 'n13-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
+                { id: 'n13-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
+                { id: 'n13-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+              ],
+            },
+            {
+              id: 'r13-0001',
+              number: '0001',
+              comment: 'Shift Conveyor Zone Register (SFTL X3 -> M10..M13) on Station A Edge',
+              chain: [
+                { id: 'n13-y0-s', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n13-x2-p', kind: 'instruction', opcode: 'LDP', address: 'X2' },
+                { id: 'n13-sftl', kind: 'instruction', opcode: 'SFTL', address: 'X3', preset: 'K4', operand2: 'M10' },
+              ],
+            },
+            {
+              id: 'r13-0002',
+              number: '0002',
+              comment: 'Set Bit 0 of Status Word D20 When Conveyor Active (BSET D20 K0)',
+              chain: [
+                { id: 'n13-y0-b', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n13-bset', kind: 'instruction', opcode: 'BSET', address: 'D20', preset: 'K0' },
+              ],
+            },
+            {
+              id: 'r13-0003',
+              number: '0003',
+              comment: 'Activate Dosing Valve Y1 at Station A (X2)',
+              chain: [
+                { id: 'n13-y0-d', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n13-x2-d', kind: 'instruction', opcode: 'LD', address: 'X2' },
+                { id: 'n13-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+              ],
+            },
+            {
+              id: 'r13-0004',
+              number: '0004',
+              comment: 'Drive Pneumatic Reject Sorter (Y2) on Vision Sensor X3',
+              chain: [
+                { id: 'n13-y0-r', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n13-x3-r', kind: 'instruction', opcode: 'LD', address: 'X3' },
+                { id: 'n13-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+              ],
+            },
+            {
+              id: 'r13-0005',
+              number: '0005',
+              comment: 'Green Run Stack Beacon (Y4)',
+              chain: [
+                { id: 'n13-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n13-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+              ],
+            },
+            {
+              id: 'r13-0006',
+              number: '0006',
+              comment: 'Thermal Overload Fault Alarm Beacon (Y3)',
+              chain: [
+                { id: 'n13-x5-flt', kind: 'instruction', opcode: 'LD', address: 'X5' },
+                { id: 'n13-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+  },
+
+  // 14. Intermediate: 10ms High-Speed Packaging (TONH) & Up/Down Net Counter (CTUD)
+  {
+    id: 'preset-14-highspeed-tonh-ctud',
+    code: '14',
+    title: '10ms Precision Filling & Net Up/Down Yield',
+    difficulty: 'Intermediate',
+    category: 'High-Speed Packaging',
+    factoryExtensionId: 'bottling-fill-line',
+    factoryName: 'Bottling & Cap Inspection Line 3D',
+    plcModelId: 'fx5u-32mr-es',
+    summary: 'Uses 10ms high-speed timer TONH for repeatable precision fill cutoff and bidirectional CTUD counter computing net good bottles minus missing-cap rejects.',
+    featuredOpcodes: ['TONH', 'CTUD', 'LD_GTE', 'OUT'],
+    buildProject: () => ({
+      name: '14_HighSpeed_TONH_CTUD_Yield.plcproj',
+      plcModelId: 'fx5u-32mr-es',
+      factoryExtensionId: 'bottling-fill-line',
+      labels: [
+        { address: 'X0', tagName: 'Start_PB', description: 'Line Start PB (NO)', pinBinding: 'Plant_Start_PB', dataType: 'BIT' },
+        { address: 'X1', tagName: 'Stop_PB', description: 'Line Stop PB (NC)', pinBinding: 'Plant_Stop_PB', dataType: 'BIT' },
+        { address: 'X2', tagName: 'Fill_Sensor', description: 'Fill Head Bottle Sensor', pinBinding: 'Bottle_Fill_Sensor', dataType: 'BIT' },
+        { address: 'X3', tagName: 'Cap_Defect', description: 'Missing Cap Vision Check', pinBinding: 'Cap_Defect_Sensor', dataType: 'BIT' },
+        { address: 'X4', tagName: 'E_Stop_OK', description: 'Safety Relay Loop Healthy', pinBinding: 'Safety_EStop_Loop', dataType: 'BIT' },
+        { address: 'X5', tagName: 'Drive_OL', description: 'Drive Overload Contact', pinBinding: 'Motor_M1_OL_Fault', dataType: 'BIT' },
+        { address: 'X6', tagName: 'Bottle_Exit', description: 'Good Bottle Exit Sensor', pinBinding: 'Bottle_Exit_Count', dataType: 'BIT' },
+        { address: 'Y0', tagName: 'Bottle_Belt', description: 'Bottling Conveyor Drive', pinBinding: 'Conveyor_Drive_M1', dataType: 'BIT' },
+        { address: 'Y1', tagName: 'Fill_Valve', description: '10ms Precision Fill Valve', pinBinding: 'Fill_Head_Valve_Y1', dataType: 'BIT' },
+        { address: 'Y2', tagName: 'Reject_Arm', description: 'Uncapped Bottle Diverter', pinBinding: 'Reject_Arm_Y2', dataType: 'BIT' },
+        { address: 'Y3', tagName: 'Fault_Beacon', description: 'Alarm Red Beacon', pinBinding: 'Alarm_Stack_Red', dataType: 'BIT' },
+        { address: 'Y4', tagName: 'Run_Green', description: 'Line Running Green Light', pinBinding: 'Run_Stack_Green', dataType: 'BIT' },
+        { address: 'M50', tagName: 'Batch_Goal_OK', description: 'Net Yield Goal (>=12) Flag', dataType: 'BIT' },
+        { address: 'T2', tagName: 'Fill_10ms', description: '10ms Precision Delay Timer', dataType: 'TIMER' },
+        { address: 'C2', tagName: 'Net_Yield', description: 'Up/Down Net Good Bottles', dataType: 'COUNTER' },
+      ],
+      customInstructions: [],
+      programBlocks: [
+        {
+          id: 'blk-14-main',
+          name: 'MAIN_OB1',
+          language: 'LD',
+          rungs: [
+            {
+              id: 'r14-0000',
+              number: '0000',
+              comment: 'High-Speed Conveyor Run Latch',
+              chain: [
+                {
+                  id: 'par-14-m1',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n14-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
+                    [{ id: 'n14-y0-l', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                  ],
+                },
+                { id: 'n14-x1', kind: 'instruction', opcode: 'LD', address: 'X1' },
+                { id: 'n14-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
+                { id: 'n14-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
+                { id: 'n14-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+              ],
+            },
+            {
+              id: 'r14-0001',
+              number: '0001',
+              comment: '10ms Precision Fill Delay (TONH T2 K15 = 150ms) -> Fill Valve Y1',
+              chain: [
+                { id: 'n14-y0-f', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n14-x2', kind: 'instruction', opcode: 'LD', address: 'X2' },
+                { id: 'n14-tonh', kind: 'instruction', opcode: 'TONH', address: 'T2', preset: 'K15' },
+                { id: 'n14-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+              ],
+            },
+            {
+              id: 'r14-0002',
+              number: '0002',
+              comment: 'Reject Uncapped Bottles (TOF T1 K4 -> Y2)',
+              chain: [
+                { id: 'n14-y0-r', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n14-x3', kind: 'instruction', opcode: 'LD', address: 'X3' },
+                { id: 'n14-tof', kind: 'instruction', opcode: 'TOF', address: 'T1', preset: 'K4' },
+                { id: 'n14-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+              ],
+            },
+            {
+              id: 'r14-0003',
+              number: '0003',
+              comment: 'Bidirectional Net Yield Counter (CU=X6, CD=X3, Target K12)',
+              chain: [
+                { id: 'n14-x6', kind: 'instruction', opcode: 'LDP', address: 'X6' },
+                { id: 'n14-ctud', kind: 'instruction', opcode: 'CTUD', address: 'C2', preset: 'K12', operand2: 'X3' },
+              ],
+            },
+            {
+              id: 'r14-0004',
+              number: '0004',
+              comment: 'Net Yield Target Reached Inline Compare (C2 >= 12 -> M50)',
+              chain: [
+                { id: 'n14-gte', kind: 'instruction', opcode: 'LD_GTE', address: 'C2', preset: 'K12' },
+                { id: 'n14-m50', kind: 'instruction', opcode: 'OUT', address: 'M50' },
+              ],
+            },
+            {
+              id: 'r14-0005',
+              number: '0005',
+              comment: 'Line Running Green Stack Beacon (Y4)',
+              chain: [
+                { id: 'n14-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n14-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+              ],
+            },
+            {
+              id: 'r14-0006',
+              number: '0006',
+              comment: 'Thermal Overload Fault Alarm Beacon (Y3)',
+              chain: [
+                { id: 'n14-x5-flt', kind: 'instruction', opcode: 'LD', address: 'X5' },
+                { id: 'n14-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+  },
+
+  // 15. Advanced: Closed-Loop Analog Level SCL + PID Controller
+  {
+    id: 'preset-15-tank-pid-analog',
+    code: '15',
     title: 'Closed-Loop Tank Level Analog SCL & PID',
     difficulty: 'Advanced',
     category: 'Process & PID',
@@ -630,7 +1518,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
     summary: 'Real closed-loop analog reactor control: scales 12-bit tank level raw counts (D0) to 0–100% via SCL, regulates intake pump flow via PID toward 65% SP, and guards high-level drain.',
     featuredOpcodes: ['SCL', 'PID', 'LD_GT', 'OUT'],
     buildProject: () => ({
-      name: '08_Tank_Level_Analog_SCL_PID.plcproj',
+      name: '15_Tank_Level_Analog_SCL_PID.plcproj',
       plcModelId: 'fx5u-32mr-es',
       factoryExtensionId: 'process-tank-pid',
       labels: [
@@ -644,6 +1532,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
         { address: 'Y1', tagName: 'Agitator', description: 'Reactor Impeller Motor', pinBinding: 'Mixer_Agitator_Y1', dataType: 'BIT' },
         { address: 'Y2', tagName: 'Drain_Valve', description: 'High-Level Relief Drain Valve', pinBinding: 'Drain_Valve_Y2', dataType: 'BIT' },
         { address: 'Y3', tagName: 'Alarm_Red', description: 'Reactor High / Overload Beacon', pinBinding: 'Alarm_Stack_Red', dataType: 'BIT' },
+        { address: 'Y4', tagName: 'Run_Green', description: 'Reactor PID Auto Running Light', pinBinding: 'Run_Stack_Green', dataType: 'BIT' },
         { address: 'D0', tagName: 'Lvl_Raw_AI', description: '12-bit Level Transmitter (0..4000)', pinBinding: 'Analog_Level_Raw', dataType: 'WORD' },
         { address: 'D20', tagName: 'Lvl_Pct_PV', description: 'Scaled Tank Level (0..100%)', dataType: 'WORD' },
         { address: 'D10', tagName: 'Pump_PID_CV', description: 'PID Pump Flow Command (0..4000)', pinBinding: 'VFD_Speed_Reference', dataType: 'WORD' },
@@ -651,80 +1540,89 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
       customInstructions: [],
       programBlocks: [
         {
-          id: 'blk-08-main',
+          id: 'blk-15-main',
           name: 'MAIN_OB1',
           language: 'LD',
           rungs: [
             {
-              id: 'r08-0000',
+              id: 'r15-0000',
               number: '0000',
               comment: 'Process Auto Mode Seal-In (Y0 Intake Pump Enable + E-Stop Check)',
               chain: [
                 {
-                  id: 'par-08-m1',
+                  id: 'par-15-m1',
                   kind: 'parallel',
                   branches: [
-                    [{ id: 'n08-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
-                    [{ id: 'n08-y0-l', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                    [{ id: 'n15-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
+                    [{ id: 'n15-y0-l', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
                   ],
                 },
-                { id: 'n08-x1', kind: 'instruction', opcode: 'LDI', address: 'X1' },
-                { id: 'n08-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
-                { id: 'n08-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
-                { id: 'n08-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+                { id: 'n15-x1', kind: 'instruction', opcode: 'LD', address: 'X1' },
+                { id: 'n15-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
+                { id: 'n15-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
+                { id: 'n15-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
               ],
             },
             {
-              id: 'r08-0001',
+              id: 'r15-0001',
               number: '0001',
               comment: 'Scale FX5U Built-in Analog Ch1 (D0 0..4000 -> D20 0..100%)',
               chain: [
-                { id: 'n08-y0-s', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n08-scl', kind: 'instruction', opcode: 'SCL', address: 'D0', preset: 'K100', operand2: 'K4000', operand3: 'D20' },
+                { id: 'n15-y0-s', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n15-scl', kind: 'instruction', opcode: 'SCL', address: 'D0', preset: 'K100', operand2: 'K4000', operand3: 'D20' },
               ],
             },
             {
-              id: 'r08-0002',
+              id: 'r15-0002',
               number: '0002',
               comment: 'Closed-Loop PID Controller Holding 65% Level Setpoint -> CV D10',
               chain: [
-                { id: 'n08-y0-p', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n08-pid', kind: 'instruction', opcode: 'PID', address: 'D20', preset: 'K65', operand2: 'K240', operand3: 'D10' },
+                { id: 'n15-y0-p', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n15-pid', kind: 'instruction', opcode: 'PID', address: 'D20', preset: 'K65', operand2: 'K240', operand3: 'D10' },
               ],
             },
             {
-              id: 'r08-0003',
+              id: 'r15-0003',
               number: '0003',
               comment: 'Run Overhead Impeller Agitator (Y1) When Level Exceeds 20% Safe Depth',
               chain: [
-                { id: 'n08-y0-a', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n08-gt-20', kind: 'instruction', opcode: 'LD_GT', address: 'D20', preset: 'K20' },
-                { id: 'n08-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+                { id: 'n15-y0-a', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n15-gt-20', kind: 'instruction', opcode: 'LD_GT', address: 'D20', preset: 'K20' },
+                { id: 'n15-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
               ],
             },
             {
-              id: 'r08-0004',
+              id: 'r15-0004',
               number: '0004',
               comment: 'High-Level Relief Drain Valve (Y2) Above 80% Reactor Fill',
               chain: [
-                { id: 'n08-gt-80', kind: 'instruction', opcode: 'LD_GT', address: 'D20', preset: 'K80' },
-                { id: 'n08-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+                { id: 'n15-gt-80', kind: 'instruction', opcode: 'LD_GT', address: 'D20', preset: 'K80' },
+                { id: 'n15-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
               ],
             },
             {
-              id: 'r08-0005',
+              id: 'r15-0005',
               number: '0005',
+              comment: 'Reactor PID Auto Running Green Beacon (Y4)',
+              chain: [
+                { id: 'n15-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n15-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+              ],
+            },
+            {
+              id: 'r15-0006',
+              number: '0006',
               comment: 'Reactor High-Level or Pump Overload Alarm Beacon (Y3)',
               chain: [
                 {
-                  id: 'par-08-alm',
+                  id: 'par-15-alm',
                   kind: 'parallel',
                   branches: [
-                    [{ id: 'n08-x3-hi', kind: 'instruction', opcode: 'LD', address: 'X3' }],
-                    [{ id: 'n08-x5-ol', kind: 'instruction', opcode: 'LD', address: 'X5' }],
+                    [{ id: 'n15-x3-hi', kind: 'instruction', opcode: 'LD', address: 'X3' }],
+                    [{ id: 'n15-x5-ol', kind: 'instruction', opcode: 'LD', address: 'X5' }],
                   ],
                 },
-                { id: 'n08-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
+                { id: 'n15-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
               ],
             },
           ],
@@ -733,10 +1631,472 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
     }),
   },
 
-  // 9. Advanced: Conveyor Jam Watchdog (TONR) & VFD Zone Window Compare (ZCP)
+  // 16. Advanced: Master Control Zone Safety (MC/MCR) & Servo Positioning (DRVA/ZRN)
   {
-    id: 'preset-09-jam-watchdog-zcp',
-    code: '09',
+    id: 'preset-16-mc-mcr-servo-press',
+    code: '16',
+    title: 'Safety Zone (MC/MCR) & Servo Positioning',
+    difficulty: 'Advanced',
+    category: 'Servo Motion & Safety',
+    factoryExtensionId: 'rotary-press-cell',
+    factoryName: 'Rotary Indexing & Stamping Press 3D',
+    plcModelId: 'fx5u-32mr-es',
+    summary: 'Uses FX5U Master Control Zone (MC/MCR) gated by safety light curtain X4, with DRVI incremental indexing, DRVA positioning, and ZRN home return into D34.',
+    featuredOpcodes: ['MC', 'MCR', 'DRVA', 'ZRN'],
+    buildProject: () => ({
+      name: '16_MC_MCR_Servo_Positioning.plcproj',
+      plcModelId: 'fx5u-32mr-es',
+      factoryExtensionId: 'rotary-press-cell',
+      labels: rotaryLabels([
+        { address: 'M0', tagName: 'Zone_Safe', description: 'Master Control Zone Active Bit', dataType: 'BIT' },
+        { address: 'M1', tagName: 'Auto_Latch', description: 'Rotary Servo Auto Latch', dataType: 'BIT' },
+        { address: 'M2', tagName: 'Homing_Pulse', description: 'Zero Home Return Active', dataType: 'BIT' },
+      ]),
+      customInstructions: [],
+      programBlocks: [
+        {
+          id: 'blk-16-main',
+          name: 'MAIN_OB1',
+          language: 'LD',
+          rungs: [
+            {
+              id: 'r16-0000',
+              number: '0000',
+              comment: 'Open Master Control Safety Zone (MC N0 M0) When Light Curtain X4 Healthy & OL OK',
+              chain: [
+                { id: 'n16-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
+                { id: 'n16-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
+                { id: 'n16-mc', kind: 'instruction', opcode: 'MC', address: 'N0', operand2: 'M0' },
+              ],
+            },
+            {
+              id: 'r16-0001',
+              number: '0001',
+              comment: 'Servo Auto Cycle Latch (M1) With NC Stop PB (LD X1)',
+              chain: [
+                {
+                  id: 'par-16-m1',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n16-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
+                    [{ id: 'n16-m1-l', kind: 'instruction', opcode: 'LD', address: 'M1' }],
+                  ],
+                },
+                { id: 'n16-x1-run', kind: 'instruction', opcode: 'LD', address: 'X1' },
+                { id: 'n16-m1', kind: 'instruction', opcode: 'OUT', address: 'M1' },
+              ],
+            },
+            {
+              id: 'r16-0002',
+              number: '0002',
+              comment: 'Absolute Servo Positioning (DRVA K30000 -> Y0 / D34) While Auto Latched',
+              chain: [
+                { id: 'n16-m1-d', kind: 'instruction', opcode: 'LD', address: 'M1' },
+                { id: 'n16-drva', kind: 'instruction', opcode: 'DRVA', address: 'K30000', operand2: 'Y0', operand3: 'D34' },
+              ],
+            },
+            {
+              id: 'r16-0003',
+              number: '0003',
+              comment: 'Fire Pneumatic Press Ram (Y1) at Station Sensor X2 (TP T0 K5)',
+              chain: [
+                { id: 'n16-m1-p', kind: 'instruction', opcode: 'LD', address: 'M1' },
+                { id: 'n16-x2', kind: 'instruction', opcode: 'LD', address: 'X2' },
+                { id: 'n16-t0', kind: 'instruction', opcode: 'TP', address: 'T0', preset: 'K5' },
+                { id: 'n16-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+              ],
+            },
+            {
+              id: 'r16-0004',
+              number: '0004',
+              comment: 'Pulse Finished-Part Eject Cylinder (Y2) on Press Down Confirmation (X3)',
+              chain: [
+                { id: 'n16-m1-e', kind: 'instruction', opcode: 'LD', address: 'M1' },
+                { id: 'n16-x3', kind: 'instruction', opcode: 'LD', address: 'X3' },
+                { id: 'n16-t1', kind: 'instruction', opcode: 'TP', address: 'T1', preset: 'K8' },
+                { id: 'n16-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+              ],
+            },
+            {
+              id: 'r16-0005',
+              number: '0005',
+              comment: 'Zero Home Return (ZRN) When Stop PB Pressed (LDI X1 -> M2 / D34)',
+              chain: [
+                { id: 'n16-x1', kind: 'instruction', opcode: 'LDI', address: 'X1' },
+                { id: 'n16-zrn', kind: 'instruction', opcode: 'ZRN', address: 'K0', preset: 'X2', operand2: 'M2', operand3: 'D34' },
+              ],
+            },
+            {
+              id: 'r16-0006',
+              number: '0006',
+              comment: 'Cell Green Running Beacon (Y4) While Servo Auto Active',
+              chain: [
+                { id: 'n16-m1-g', kind: 'instruction', opcode: 'LD', address: 'M1' },
+                { id: 'n16-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+              ],
+            },
+            {
+              id: 'r16-0007',
+              number: '0007',
+              comment: 'Close Master Control Zone (MCR N0)',
+              chain: [
+                { id: 'n16-mcr', kind: 'instruction', opcode: 'MCR', address: 'N0' },
+              ],
+            },
+            {
+              id: 'r16-0008',
+              number: '0008',
+              comment: 'Outside MC Zone: Safety Curtain Drop or Overload Fault Beacon (Y3)',
+              chain: [
+                {
+                  id: 'par-16-flt',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n16-x4-f', kind: 'instruction', opcode: 'LDI', address: 'X4' }],
+                    [{ id: 'n16-x5-f', kind: 'instruction', opcode: 'LD', address: 'X5' }],
+                  ],
+                },
+                { id: 'n16-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+  },
+
+  // 17. Advanced: Analog Conditioning, Averaging (MEAN) & Clamping (LIMIT)
+  {
+    id: 'preset-17-analog-mean-limit',
+    code: '17',
+    title: 'Analog Conditioning: RD3A, MEAN & LIMIT',
+    difficulty: 'Advanced',
+    category: 'Analog Signal Processing',
+    factoryExtensionId: 'process-tank-pid',
+    factoryName: 'PID Reactor & Process Tank 3D',
+    plcModelId: 'fx5u-32mr-es',
+    summary: 'Reads built-in analog module Ch1 via RD3A, records rolling sample buffer with WSFR, filters noise with MEAN, clamps flow via LIMIT, and outputs analog DAC via WR3A.',
+    featuredOpcodes: ['RD3A', 'WSFR', 'MEAN', 'LIMIT', 'WR3A'],
+    buildProject: () => ({
+      name: '17_Analog_Conditioning_MEAN_LIMIT.plcproj',
+      plcModelId: 'fx5u-32mr-es',
+      factoryExtensionId: 'process-tank-pid',
+      labels: [
+        { address: 'X0', tagName: 'Start_PB', description: 'Process Auto Start PB', pinBinding: 'Plant_Start_PB', dataType: 'BIT' },
+        { address: 'X1', tagName: 'Stop_PB', description: 'Process Stop PB', pinBinding: 'Plant_Stop_PB', dataType: 'BIT' },
+        { address: 'X2', tagName: 'Low_Lvl', description: 'Low Level Switch', pinBinding: 'Tank_Low_Level_SW', dataType: 'BIT' },
+        { address: 'X3', tagName: 'High_Lvl', description: 'High Level Switch', pinBinding: 'Tank_High_Level_SW', dataType: 'BIT' },
+        { address: 'X4', tagName: 'E_Stop_OK', description: 'Safety Relay Healthy', pinBinding: 'Safety_EStop_Loop', dataType: 'BIT' },
+        { address: 'X5', tagName: 'Pump_OL', description: 'Thermal Overload Fault', pinBinding: 'Motor_M1_OL_Fault', dataType: 'BIT' },
+        { address: 'Y0', tagName: 'Feed_Pump', description: 'Feed Intake Pump', pinBinding: 'Feed_Pump_M1', dataType: 'BIT' },
+        { address: 'Y1', tagName: 'Agitator', description: 'Reactor Impeller Motor', pinBinding: 'Mixer_Agitator_Y1', dataType: 'BIT' },
+        { address: 'Y2', tagName: 'Drain_Vlv', description: 'Drain Butterfly Valve', pinBinding: 'Drain_Valve_Y2', dataType: 'BIT' },
+        { address: 'Y3', tagName: 'Alarm_Red', description: 'Fault Stack Beacon', pinBinding: 'Alarm_Stack_Red', dataType: 'BIT' },
+        { address: 'Y4', tagName: 'Run_Green', description: 'Reactor Running Stack Beacon', pinBinding: 'Run_Stack_Green', dataType: 'BIT' },
+        { address: 'D0', tagName: 'Lvl_Raw_AI', description: 'Live 12-bit Tank Level', pinBinding: 'Analog_Level_Raw', dataType: 'WORD' },
+        { address: 'D10', tagName: 'Pump_DAC', description: 'Clamped Pump Reference', pinBinding: 'VFD_Speed_Reference', dataType: 'WORD' },
+        { address: 'D50', tagName: 'Avg_Raw', description: '4-Sample Filtered Level', dataType: 'WORD' },
+      ],
+      customInstructions: [],
+      programBlocks: [
+        {
+          id: 'blk-17-main',
+          name: 'MAIN_OB1',
+          language: 'LD',
+          rungs: [
+            {
+              id: 'r17-0000',
+              number: '0000',
+              comment: 'Process Auto Run Seal-In (Y0) with NC Stop & Overload Interlock',
+              chain: [
+                {
+                  id: 'par-17-m1',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n17-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
+                    [{ id: 'n17-y0-l', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                  ],
+                },
+                { id: 'n17-x1', kind: 'instruction', opcode: 'LD', address: 'X1' },
+                { id: 'n17-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
+                { id: 'n17-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
+                { id: 'n17-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+              ],
+            },
+            {
+              id: 'r17-0001',
+              number: '0001',
+              comment: 'Read Analog Ch1 (RD3A K1 -> D40) & Shift Into 4-Sample Buffer D41..D44',
+              chain: [
+                { id: 'n17-y0-rd', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n17-rd3a', kind: 'instruction', opcode: 'RD3A', address: 'K1', operand2: 'D40' },
+              ],
+            },
+            {
+              id: 'r17-0002',
+              number: '0002',
+              comment: 'Rolling Filter: WSFR Sample Buffer (D40 -> D41..D44) on 1Hz Clock',
+              chain: [
+                { id: 'n17-clk', kind: 'instruction', opcode: 'SM_CLK', address: 'SM412' },
+                { id: 'n17-wsfr', kind: 'instruction', opcode: 'WSFR', address: 'D40', preset: 'K4', operand2: 'D41' },
+              ],
+            },
+            {
+              id: 'r17-0003',
+              number: '0003',
+              comment: 'Compute Moving Average (MEAN D41 K4 -> D50) & Scale (SCL -> D52%)',
+              chain: [
+                { id: 'n17-y0-m', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n17-mean', kind: 'instruction', opcode: 'MEAN', address: 'D41', preset: 'K4', operand2: 'D50' },
+              ],
+            },
+            {
+              id: 'r17-0004',
+              number: '0004',
+              comment: 'Scale Filtered Level to % & Run PID With Safe Flow Clamping (LIMIT 600..3600)',
+              chain: [
+                { id: 'n17-y0-p', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n17-scl', kind: 'instruction', opcode: 'SCL', address: 'D50', preset: 'K100', operand2: 'K4000', operand3: 'D52' },
+                { id: 'n17-pid', kind: 'instruction', opcode: 'PID', address: 'D52', preset: 'K60', operand2: 'K220', operand3: 'D54' },
+              ],
+            },
+            {
+              id: 'r17-0005',
+              number: '0005',
+              comment: 'Clamp Pump Output Command (LIMIT D54 K600 K3600 -> D10) & Write DAC WR3A',
+              chain: [
+                { id: 'n17-y0-l2', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n17-lim', kind: 'instruction', opcode: 'LIMIT', address: 'D54', preset: 'K600', operand2: 'K3600', operand3: 'D10' },
+                { id: 'n17-wr3a', kind: 'instruction', opcode: 'WR3A', address: 'K1', operand2: 'D10' },
+              ],
+            },
+            {
+              id: 'r17-0006',
+              number: '0006',
+              comment: 'Agitator Impeller Active Above 20% Level (Y1)',
+              chain: [
+                { id: 'n17-y0-ag', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n17-gt-ag', kind: 'instruction', opcode: 'LD_GT', address: 'D52', preset: 'K20' },
+                { id: 'n17-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+              ],
+            },
+            {
+              id: 'r17-0007',
+              number: '0007',
+              comment: 'High-Level Relief Drain Valve (Y2) Above 80% Filtered Level',
+              chain: [
+                { id: 'n17-gt-dr', kind: 'instruction', opcode: 'LD_GT', address: 'D52', preset: 'K80' },
+                { id: 'n17-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+              ],
+            },
+            {
+              id: 'r17-0008',
+              number: '0008',
+              comment: 'Reactor Running Green Stack Beacon (Y4)',
+              chain: [
+                { id: 'n17-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n17-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+              ],
+            },
+            {
+              id: 'r17-0009',
+              number: '0009',
+              comment: 'High-Level Switch (X3) or Pump Overload (X5) Alarm Beacon (Y3)',
+              chain: [
+                {
+                  id: 'par-17-alm',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n17-x3-alm', kind: 'instruction', opcode: 'LD', address: 'X3' }],
+                    [{ id: 'n17-x5-alm', kind: 'instruction', opcode: 'LD', address: 'X5' }],
+                  ],
+                },
+                { id: 'n17-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+  },
+
+  // 18. Advanced: Word FIFO Recipe & Pallet Batch Transfer
+  {
+    id: 'preset-18-fifo-bmov-pallet',
+    code: '18',
+    title: 'Word FIFO Queue & Block Recipe Palletizer',
+    difficulty: 'Advanced',
+    category: 'Data Queue & Logistics',
+    factoryExtensionId: 'pick-place-palletizer',
+    factoryName: 'Gantry Pick & Place Palletizer 3D',
+    plcModelId: 'fx5u-32mr-es',
+    summary: 'Combines palletizer step sequencing (SET/ZRST) with BMOV/FMOV recipe staging and WSFR word-FIFO logging of every placed crate cycle.',
+    featuredOpcodes: ['BMOV', 'FMOV', 'WSFR', 'ZRST'],
+    buildProject: () => ({
+      name: '18_FIFO_Recipe_Palletizer.plcproj',
+      plcModelId: 'fx5u-32mr-es',
+      factoryExtensionId: 'pick-place-palletizer',
+      labels: [
+        { address: 'X0', tagName: 'Start_PB', description: 'Palletizer Start PB', pinBinding: 'Plant_Start_PB', dataType: 'BIT' },
+        { address: 'X1', tagName: 'Stop_PB', description: 'Palletizer Stop PB', pinBinding: 'Plant_Stop_PB', dataType: 'BIT' },
+        { address: 'X2', tagName: 'Part_Ready', description: 'Infeed Optical Sensor', pinBinding: 'Part_At_PickZone', dataType: 'BIT' },
+        { address: 'X3', tagName: 'Over_Pallet', description: 'Bridge Over Pallet Sensor', pinBinding: 'Gantry_At_Pallet', dataType: 'BIT' },
+        { address: 'X4', tagName: 'E_Stop_OK', description: 'Safety Light Curtain Healthy', pinBinding: 'Safety_EStop_Loop', dataType: 'BIT' },
+        { address: 'X5', tagName: 'Servo_OL', description: 'Gantry Overload Trip', pinBinding: 'Motor_M1_OL_Fault', dataType: 'BIT' },
+        { address: 'X6', tagName: 'Placed_Pulse', description: 'Pallet Drop Completion', pinBinding: 'Pallet_Placed_Count', dataType: 'BIT' },
+        { address: 'Y0', tagName: 'Infeed_Belt', description: 'Infeed Conveyor Motor', pinBinding: 'Infeed_Belt_M1', dataType: 'BIT' },
+        { address: 'Y1', tagName: 'Z_Vacuum', description: 'Vacuum Suction Gripper', pinBinding: 'Gantry_Z_Vacuum_Y1', dataType: 'BIT' },
+        { address: 'Y2', tagName: 'X_Shuttle', description: 'X-Bridge Pallet Shuttle', pinBinding: 'Gantry_X_Shuttle_Y2', dataType: 'BIT' },
+        { address: 'Y3', tagName: 'Fault_Red', description: 'Cell Fault Beacon', pinBinding: 'Alarm_Stack_Red', dataType: 'BIT' },
+        { address: 'Y4', tagName: 'Run_Green', description: 'Cell Green Running Beacon', pinBinding: 'Run_Stack_Green', dataType: 'BIT' },
+        { address: 'D10', tagName: 'Belt_Hz', description: 'Active Belt Frequency', pinBinding: 'VFD_Speed_Reference', dataType: 'WORD' },
+        { address: 'D60', tagName: 'Recipe_Src', description: 'Active Pallet Recipe Speed', dataType: 'WORD' },
+        { address: 'D70', tagName: 'FIFO_Head', description: 'Latest Crate Log FIFO[0]', dataType: 'WORD' },
+        { address: 'C0', tagName: 'Crate_Cnt', description: 'Placed Crates Counter', dataType: 'COUNTER' },
+      ],
+      customInstructions: [],
+      programBlocks: [
+        {
+          id: 'blk-18-main',
+          name: 'MAIN_OB1',
+          language: 'LD',
+          rungs: [
+            {
+              id: 'r18-0000',
+              number: '0000',
+              comment: 'Initialize 4-Word Recipe Block (FMOV K3400 K4 -> D60) on First Scan',
+              chain: [
+                { id: 'n18-init', kind: 'instruction', opcode: 'SM_INIT', address: 'SM402' },
+                { id: 'n18-fmov', kind: 'instruction', opcode: 'FMOV', address: 'K3400', preset: 'K4', operand2: 'D60' },
+              ],
+            },
+            {
+              id: 'r18-0001',
+              number: '0001',
+              comment: 'Automatic Mode Latch (M0) with NC Stop, Safety Curtain & Overload',
+              chain: [
+                {
+                  id: 'par-18-m0',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n18-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
+                    [{ id: 'n18-m0-l', kind: 'instruction', opcode: 'LD', address: 'M0' }],
+                  ],
+                },
+                { id: 'n18-x1', kind: 'instruction', opcode: 'LD', address: 'X1' },
+                { id: 'n18-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
+                { id: 'n18-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
+                { id: 'n18-m0', kind: 'instruction', opcode: 'OUT', address: 'M0' },
+              ],
+            },
+            {
+              id: 'r18-0002',
+              number: '0002',
+              comment: 'Run Infeed Conveyor Y0 & Transfer Active Speed Recipe (BMOV D60 -> D10)',
+              chain: [
+                { id: 'n18-m0-b', kind: 'instruction', opcode: 'LD', address: 'M0' },
+                { id: 'n18-m2-ni', kind: 'instruction', opcode: 'LDI', address: 'M2' },
+                { id: 'n18-bmov', kind: 'instruction', opcode: 'BMOV', address: 'D60', preset: 'K1', operand2: 'D10' },
+                { id: 'n18-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+              ],
+            },
+            {
+              id: 'r18-0003',
+              number: '0003',
+              comment: 'Step 1: Grip Part at Infeed (X2 -> SET M1)',
+              chain: [
+                { id: 'n18-m0-g', kind: 'instruction', opcode: 'LD', address: 'M0' },
+                { id: 'n18-x2', kind: 'instruction', opcode: 'LD', address: 'X2' },
+                { id: 'n18-x3-ni', kind: 'instruction', opcode: 'LDI', address: 'X3' },
+                { id: 'n18-set-m1', kind: 'instruction', opcode: 'SET', address: 'M1' },
+              ],
+            },
+            {
+              id: 'r18-0004',
+              number: '0004',
+              comment: 'Vacuum Dwell (TON T0 K6) -> Step 2 Traverse (SET M2)',
+              chain: [
+                { id: 'n18-m1-t', kind: 'instruction', opcode: 'LD', address: 'M1' },
+                { id: 'n18-t0', kind: 'instruction', opcode: 'TON', address: 'T0', preset: 'K6' },
+                { id: 'n18-set-m2', kind: 'instruction', opcode: 'SET', address: 'M2' },
+              ],
+            },
+            {
+              id: 'r18-0005',
+              number: '0005',
+              comment: 'Hold Vacuum Grip (Y1) During Steps M1/M2 While Auto Active',
+              chain: [
+                {
+                  id: 'par-18-vac',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n18-m1-v', kind: 'instruction', opcode: 'LD', address: 'M1' }],
+                    [{ id: 'n18-m2-v', kind: 'instruction', opcode: 'LD', address: 'M2' }],
+                  ],
+                },
+                { id: 'n18-m0-v', kind: 'instruction', opcode: 'LD', address: 'M0' },
+                { id: 'n18-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+              ],
+            },
+            {
+              id: 'r18-0006',
+              number: '0006',
+              comment: 'Drive X-Shuttle (Y2) While Traverse Step M2 & Auto Active',
+              chain: [
+                { id: 'n18-m0-x', kind: 'instruction', opcode: 'LD', address: 'M0' },
+                { id: 'n18-m2-x', kind: 'instruction', opcode: 'LD', address: 'M2' },
+                { id: 'n18-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+              ],
+            },
+            {
+              id: 'r18-0007',
+              number: '0007',
+              comment: 'Drop Release Timer (TON T1 K6 -> ZRST M1..M2)',
+              chain: [
+                { id: 'n18-m2-d', kind: 'instruction', opcode: 'LD', address: 'M2' },
+                { id: 'n18-x3-d', kind: 'instruction', opcode: 'LD', address: 'X3' },
+                { id: 'n18-t1', kind: 'instruction', opcode: 'TON', address: 'T1', preset: 'K6' },
+                { id: 'n18-zrst', kind: 'instruction', opcode: 'ZRST', address: 'M1', operand2: 'M2' },
+              ],
+            },
+            {
+              id: 'r18-0008',
+              number: '0008',
+              comment: 'Log Every Dropped Crate Into 4-Word FIFO Queue (X6 -> WSFR C0 -> D70)',
+              chain: [
+                { id: 'n18-x6-c', kind: 'instruction', opcode: 'LDP', address: 'X6' },
+                { id: 'n18-c0', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K16' },
+                { id: 'n18-wsfr', kind: 'instruction', opcode: 'WSFR', address: 'C0', preset: 'K4', operand2: 'D70' },
+              ],
+            },
+            {
+              id: 'r18-0009',
+              number: '0009',
+              comment: 'Cell Green Running Beacon (Y4)',
+              chain: [
+                { id: 'n18-m0-g', kind: 'instruction', opcode: 'LD', address: 'M0' },
+                { id: 'n18-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+              ],
+            },
+            {
+              id: 'r18-0010',
+              number: '0010',
+              comment: 'Thermal Overload Fault Red Beacon (Y3)',
+              chain: [
+                { id: 'n18-x5-flt', kind: 'instruction', opcode: 'LD', address: 'X5' },
+                { id: 'n18-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+  },
+
+  // 19. Advanced: Conveyor Jam Watchdog (TONR) & VFD Zone Compare (ZCP)
+  {
+    id: 'preset-19-jam-watchdog-zcp',
+    code: '19',
     title: 'Conveyor Jam Watchdog (TONR) & Zone Compare',
     difficulty: 'Advanced',
     category: 'Diagnostics & Safety',
@@ -746,7 +2106,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
     summary: 'Uses retentive accumulating timer TONR to detect stalled totes in Station A, ZCP to supervise VFD speed band, and ZRST fault recovery.',
     featuredOpcodes: ['TONR', 'ZCP', 'CMP', 'ZRST'],
     buildProject: () => ({
-      name: '09_Jam_Watchdog_TONR_ZoneCompare.plcproj',
+      name: '19_Jam_Watchdog_TONR_ZoneCompare.plcproj',
       plcModelId: 'fx5u-32mr-es',
       factoryExtensionId: 'sorting-dosing-plant',
       labels: cloneLabels([
@@ -757,91 +2117,120 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
       customInstructions: [],
       programBlocks: [
         {
-          id: 'blk-09-main',
+          id: 'blk-19-main',
           name: 'MAIN_OB1',
           language: 'LD',
           rungs: [
             {
-              id: 'r09-0000',
+              id: 'r19-0000',
               number: '0000',
               comment: 'Reset Jam Fault & Retentive Watchdog on Operator Start Edge (X0)',
               chain: [
-                { id: 'n09-x0-rst', kind: 'instruction', opcode: 'LDP', address: 'X0' },
-                { id: 'n09-rst-t3', kind: 'instruction', opcode: 'RST', address: 'T3' },
+                { id: 'n19-x0-rst', kind: 'instruction', opcode: 'LDP', address: 'X0' },
+                { id: 'n19-rst-t3', kind: 'instruction', opcode: 'RST', address: 'T3' },
               ],
             },
             {
-              id: 'r09-0001',
+              id: 'r19-0001',
               number: '0001',
               comment: 'Clear Latched Fault Flags (ZRST M0..M3) on Start Pushbutton',
               chain: [
-                { id: 'n09-x0-z', kind: 'instruction', opcode: 'LDP', address: 'X0' },
-                { id: 'n09-zrst', kind: 'instruction', opcode: 'ZRST', address: 'M0', operand2: 'M3' },
+                { id: 'n19-x0-z', kind: 'instruction', opcode: 'LDP', address: 'X0' },
+                { id: 'n19-zrst', kind: 'instruction', opcode: 'ZRST', address: 'M0', operand2: 'M3' },
               ],
             },
             {
-              id: 'r09-0002',
+              id: 'r19-0002',
               number: '0002',
               comment: 'Conveyor Drive Seal-In Blocked Automatically on Jam Fault (M3)',
               chain: [
                 {
-                  id: 'par-09-m1',
+                  id: 'par-19-m1',
                   kind: 'parallel',
                   branches: [
-                    [{ id: 'n09-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
-                    [{ id: 'n09-y0-l', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                    [{ id: 'n19-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
+                    [{ id: 'n19-y0-l', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
                   ],
                 },
-                { id: 'n09-x1', kind: 'instruction', opcode: 'LDI', address: 'X1' },
-                { id: 'n09-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
-                { id: 'n09-m3-ni', kind: 'instruction', opcode: 'LDI', address: 'M3' },
-                { id: 'n09-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+                { id: 'n19-x1', kind: 'instruction', opcode: 'LD', address: 'X1' },
+                { id: 'n19-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
+                { id: 'n19-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
+                { id: 'n19-m3-ni', kind: 'instruction', opcode: 'LDI', address: 'M3' },
+                { id: 'n19-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
               ],
             },
             {
-              id: 'r09-0003',
+              id: 'r19-0003',
               number: '0003',
-              comment: 'Retentive Watchdog TONR T3 K50 — Accumulates Dwell at Sensor A (X2)',
+              comment: 'Retentive Watchdog TONR T3 K50 — Accumulates Stall Under Sensor A (X2)',
               chain: [
-                { id: 'n09-y0-j', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n09-x2-j', kind: 'instruction', opcode: 'LD', address: 'X2' },
-                { id: 'n09-tonr', kind: 'instruction', opcode: 'TONR', address: 'T3', preset: 'K50' },
-                { id: 'n09-m3-set', kind: 'instruction', opcode: 'SET', address: 'M3' },
+                { id: 'n19-y0-j', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n19-x2-j', kind: 'instruction', opcode: 'LD', address: 'X2' },
+                { id: 'n19-tonr', kind: 'instruction', opcode: 'TONR', address: 'T3', preset: 'K50' },
+                { id: 'n19-m3-set', kind: 'instruction', opcode: 'SET', address: 'M3' },
               ],
             },
             {
-              id: 'r09-0004',
+              id: 'r19-0004',
               number: '0004',
+              comment: 'Clear Retentive Jam Watchdog T3 When Tote Passes Cleanly (LDF X2)',
+              chain: [
+                { id: 'n19-x2-f', kind: 'instruction', opcode: 'LDF', address: 'X2' },
+                { id: 'n19-rst-t3-ok', kind: 'instruction', opcode: 'RST', address: 'T3' },
+              ],
+            },
+            {
+              id: 'r19-0005',
+              number: '0005',
               comment: 'Zone Compare VFD Speed Window (1500..3500 -> M30..M32)',
               chain: [
-                { id: 'n09-y0-z', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n09-zcp', kind: 'instruction', opcode: 'ZCP', address: 'K1500', preset: 'K3500', operand2: 'D10', operand3: 'M30' },
+                { id: 'n19-y0-z', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n19-zcp', kind: 'instruction', opcode: 'ZCP', address: 'K1500', preset: 'K3500', operand2: 'D10', operand3: 'M30' },
               ],
             },
             {
-              id: 'r09-0005',
-              number: '0005',
-              comment: 'Station A Dosing Valve & Station B Reject Sorter',
-              chain: [
-                { id: 'n09-y0-d', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n09-x2-d', kind: 'instruction', opcode: 'LD', address: 'X2' },
-                { id: 'n09-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
-              ],
-            },
-            {
-              id: 'r09-0006',
+              id: 'r19-0006',
               number: '0006',
+              comment: 'Station A Liquid Dosing Valve (Y1)',
+              chain: [
+                { id: 'n19-y0-d', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n19-x2-d', kind: 'instruction', opcode: 'LD', address: 'X2' },
+                { id: 'n19-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+              ],
+            },
+            {
+              id: 'r19-0007',
+              number: '0007',
+              comment: 'Station B Pneumatic Reject Sorter (Y2)',
+              chain: [
+                { id: 'n19-y0-s', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n19-x3-s', kind: 'instruction', opcode: 'LD', address: 'X3' },
+                { id: 'n19-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+              ],
+            },
+            {
+              id: 'r19-0008',
+              number: '0008',
+              comment: 'Green Run Stack Beacon (Y4)',
+              chain: [
+                { id: 'n19-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n19-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+              ],
+            },
+            {
+              id: 'r19-0009',
+              number: '0009',
               comment: 'Stack Red Fault Lamp on Jam (M3) or Thermal Overload (X5)',
               chain: [
                 {
-                  id: 'par-09-flt',
+                  id: 'par-19-flt',
                   kind: 'parallel',
                   branches: [
-                    [{ id: 'n09-m3-a', kind: 'instruction', opcode: 'LD', address: 'M3' }],
-                    [{ id: 'n09-x5-a', kind: 'instruction', opcode: 'LD', address: 'X5' }],
+                    [{ id: 'n19-m3-a', kind: 'instruction', opcode: 'LD', address: 'M3' }],
+                    [{ id: 'n19-x5-a', kind: 'instruction', opcode: 'LD', address: 'X5' }],
                   ],
                 },
-                { id: 'n09-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
+                { id: 'n19-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
               ],
             },
           ],
@@ -850,20 +2239,20 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
     }),
   },
 
-  // 10. Advanced: Multi-Block Smart Factory Cell (Ethernet + CC-Link + HSC + Bitwise)
+  // 20. Advanced: Multi-Block Smart Factory Cell (Ethernet + CC-Link + HSC + Bitwise)
   {
-    id: 'preset-10-smart-factory-cell',
-    code: '10',
+    id: 'preset-20-smart-factory-cell',
+    code: '20',
     title: 'Smart Factory Cell — Multi-Block Ethernet & CC-Link',
     difficulty: 'Advanced',
     category: 'Enterprise Industrial Cell',
     factoryExtensionId: 'bottling-fill-line',
     factoryName: 'Bottling & Cap Inspection Line 3D',
     plcModelId: 'fx5u-32mr-es',
-    summary: 'Full 3-program-block FX5U architecture (MAIN_OB1, ANALOG_HSC, ETH_TELEMETRY) integrating high-speed pulse density, register block transfers, bitwise status packing, CC-Link IE, and TCP socket telemetry.',
+    summary: 'Full 3-program-block FX5U architecture (MAIN_OB1, ANALOG_HSC, ETH_TELEMETRY) integrating high-speed pulse density, register block transfers, bitwise packing, CC-Link IE, and TCP socket telemetry.',
     featuredOpcodes: ['BMOV', 'FMOV', 'WOR', 'CCLINK', 'SPSOCSND'],
     buildProject: () => ({
-      name: '10_Smart_Factory_Cell_Ethernet.plcproj',
+      name: '20_Smart_Factory_Cell_Ethernet.plcproj',
       plcModelId: 'fx5u-32mr-es',
       factoryExtensionId: 'bottling-fill-line',
       labels: [
@@ -878,6 +2267,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
         { address: 'Y1', tagName: 'Fill_Nozzle', description: 'High-Speed Fill Valve', pinBinding: 'Fill_Head_Valve_Y1', dataType: 'BIT' },
         { address: 'Y2', tagName: 'Reject_Arm', description: 'Vision Defect Diverter', pinBinding: 'Reject_Arm_Y2', dataType: 'BIT' },
         { address: 'Y3', tagName: 'Fault_Lamp', description: 'Stack Light Fault Beacon', pinBinding: 'Alarm_Stack_Red', dataType: 'BIT' },
+        { address: 'Y4', tagName: 'Run_Green', description: 'Line Running Beacon', pinBinding: 'Run_Stack_Green', dataType: 'BIT' },
         { address: 'D10', tagName: 'VFD_Speed', description: 'Conveyor VFD Reference', pinBinding: 'VFD_Speed_Reference', dataType: 'WORD' },
         { address: 'D20', tagName: 'Eth_Tx_Buf', description: 'Ethernet Socket TX Word 0', dataType: 'WORD' },
         { address: 'D30', tagName: 'Line_Rate', description: 'High-Speed Exit Rate', dataType: 'WORD' },
@@ -888,153 +2278,162 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
       customInstructions: [],
       programBlocks: [
         {
-          id: 'blk-10-main',
+          id: 'blk-20-main',
           name: 'MAIN_OB1',
           language: 'LD',
           rungs: [
             {
-              id: 'r10-0000',
+              id: 'r20-0000',
               number: '0000',
               comment: 'Master Cell Run Latch with Safety Loop & Overload Interlock',
               chain: [
                 {
-                  id: 'par-10-m1',
+                  id: 'par-20-m1',
                   kind: 'parallel',
                   branches: [
-                    [{ id: 'n10-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
-                    [{ id: 'n10-y0-l', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                    [{ id: 'n20-x0', kind: 'instruction', opcode: 'LD', address: 'X0' }],
+                    [{ id: 'n20-y0-l', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
                   ],
                 },
-                { id: 'n10-x1', kind: 'instruction', opcode: 'LDI', address: 'X1' },
-                { id: 'n10-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
-                { id: 'n10-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
-                { id: 'n10-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
+                { id: 'n20-x1', kind: 'instruction', opcode: 'LD', address: 'X1' },
+                { id: 'n20-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
+                { id: 'n20-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
+                { id: 'n20-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
               ],
             },
             {
-              id: 'r10-0001',
+              id: 'r20-0001',
               number: '0001',
               comment: 'Bottle Filling Valve Control (TON T0 K3 -> Y1)',
               chain: [
-                { id: 'n10-y0-f', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n10-x2', kind: 'instruction', opcode: 'LD', address: 'X2' },
-                { id: 'n10-t0', kind: 'instruction', opcode: 'TON', address: 'T0', preset: 'K3' },
-                { id: 'n10-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+                { id: 'n20-y0-f', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n20-x2', kind: 'instruction', opcode: 'LD', address: 'X2' },
+                { id: 'n20-t0', kind: 'instruction', opcode: 'TON', address: 'T0', preset: 'K3' },
+                { id: 'n20-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
               ],
             },
             {
-              id: 'r10-0002',
+              id: 'r20-0002',
               number: '0002',
-              comment: 'Missing Cap Vision Diverter (TOF T1 K4 -> Y2) + Reject Counter C1',
+              comment: 'Missing Cap Vision Diverter (TOF T1 K4 -> Y2)',
               chain: [
-                { id: 'n10-y0-r', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n10-x3', kind: 'instruction', opcode: 'LD', address: 'X3' },
-                { id: 'n10-t1', kind: 'instruction', opcode: 'TOF', address: 'T1', preset: 'K4' },
-                { id: 'n10-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+                { id: 'n20-y0-r', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n20-x3', kind: 'instruction', opcode: 'LD', address: 'X3' },
+                { id: 'n20-t1', kind: 'instruction', opcode: 'TOF', address: 'T1', preset: 'K4' },
+                { id: 'n20-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
               ],
             },
             {
-              id: 'r10-0003',
+              id: 'r20-0003',
               number: '0003',
               comment: 'Shift Good Production (C0) & Defect Tally (C1)',
               chain: [
-                { id: 'n10-x6', kind: 'instruction', opcode: 'LDP', address: 'X6' },
-                { id: 'n10-c0', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K100' },
+                { id: 'n20-x6', kind: 'instruction', opcode: 'LDP', address: 'X6' },
+                { id: 'n20-c0', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K100' },
               ],
             },
             {
-              id: 'r10-0004',
+              id: 'r20-0004',
               number: '0004',
               comment: 'Increment Vision Defect Counter C1 on Reject Rising Edge',
               chain: [
-                { id: 'n10-x3-c', kind: 'instruction', opcode: 'LDP', address: 'X3' },
-                { id: 'n10-c1', kind: 'instruction', opcode: 'CTU', address: 'C1', preset: 'K20' },
+                { id: 'n20-x3-c', kind: 'instruction', opcode: 'LDP', address: 'X3' },
+                { id: 'n20-c1', kind: 'instruction', opcode: 'CTU', address: 'C1', preset: 'K20' },
               ],
             },
             {
-              id: 'r10-0005',
+              id: 'r20-0005',
               number: '0005',
+              comment: 'Line Running Green Stack Beacon (Y4)',
+              chain: [
+                { id: 'n20-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n20-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+              ],
+            },
+            {
+              id: 'r20-0006',
+              number: '0006',
               comment: 'Thermal Overload Fault Alarm Lamp (Y3)',
               chain: [
-                { id: 'n10-x5-a', kind: 'instruction', opcode: 'LD', address: 'X5' },
-                { id: 'n10-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
+                { id: 'n20-x5-a', kind: 'instruction', opcode: 'LD', address: 'X5' },
+                { id: 'n20-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
               ],
             },
           ],
         },
         {
-          id: 'blk-10-hsc',
+          id: 'blk-20-hsc',
           name: 'ANALOG_HSC',
           language: 'LD',
           rungs: [
             {
-              id: 'r10-h-0000',
+              id: 'r20-h-0000',
               number: '0000',
               comment: 'Command High-Speed Bottling VFD Frequency (MOV K3600 -> D10)',
               chain: [
-                { id: 'n10-y0-v', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n10-mov-v', kind: 'instruction', opcode: 'MOV', address: 'K3600', operand2: 'D10' },
+                { id: 'n20-y0-v', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n20-mov-v', kind: 'instruction', opcode: 'MOV', address: 'K3600', operand2: 'D10' },
               ],
             },
             {
-              id: 'r10-h-0001',
+              id: 'r20-h-0001',
               number: '0001',
               comment: 'Measure Exit Conveyor Pulse Rate (SPD X6 -> D30)',
               chain: [
-                { id: 'n10-y0-s', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n10-spd', kind: 'instruction', opcode: 'SPD', address: 'X6', preset: 'K1000', operand2: 'D30' },
+                { id: 'n20-y0-s', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n20-spd', kind: 'instruction', opcode: 'SPD', address: 'X6', preset: 'K1000', operand2: 'D30' },
               ],
             },
             {
-              id: 'r10-h-0002',
+              id: 'r20-h-0002',
               number: '0002',
-              comment: 'Clear Telemetry Staging Registers (FMOV K0 K4 -> D40) on Stop Edge',
+              comment: 'Clear Telemetry Staging Registers (FMOV K0 K4 -> D40) on NC Stop Edge',
               chain: [
-                { id: 'n10-x1-p', kind: 'instruction', opcode: 'LDP', address: 'X1' },
-                { id: 'n10-fmov', kind: 'instruction', opcode: 'FMOV', address: 'K0', preset: 'K4', operand2: 'D40' },
+                { id: 'n20-x1-p', kind: 'instruction', opcode: 'LDF', address: 'X1' },
+                { id: 'n20-fmov', kind: 'instruction', opcode: 'FMOV', address: 'K0', preset: 'K4', operand2: 'D40' },
               ],
             },
           ],
         },
         {
-          id: 'blk-10-eth',
+          id: 'blk-20-eth',
           name: 'ETH_TELEMETRY',
           language: 'LD',
           rungs: [
             {
-              id: 'r10-e-0000',
+              id: 'r20-e-0000',
               number: '0000',
               comment: 'Pack Machine Status Word with Bitwise Mask (WOR D10 H0100 -> D20)',
               chain: [
-                { id: 'n10-y0-w', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n10-wor', kind: 'instruction', opcode: 'WOR', address: 'D10', preset: 'H0100', operand2: 'H0100', operand3: 'D20' },
+                { id: 'n20-y0-w', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n20-wor', kind: 'instruction', opcode: 'WOR', address: 'D10', preset: 'H0100', operand2: 'H0100', operand3: 'D20' },
               ],
             },
             {
-              id: 'r10-e-0001',
+              id: 'r20-e-0001',
               number: '0001',
-              comment: 'RS-485 Modbus RTU VFD Sync (ADPRW) & CC-Link IE Field Refresh (CCLINK)',
+              comment: 'RS-485 Modbus RTU VFD Sync (ADPRW D10)',
               chain: [
-                { id: 'n10-y0-c', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n10-adprw', kind: 'instruction', opcode: 'ADPRW', address: 'D10', preset: 'H01', operand2: 'H06' },
+                { id: 'n20-y0-c', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n20-adprw', kind: 'instruction', opcode: 'ADPRW', address: 'D10', preset: 'H01', operand2: 'H06' },
               ],
             },
             {
-              id: 'r10-e-0002',
+              id: 'r20-e-0002',
               number: '0002',
               comment: 'Cyclic Remote Station Exchange on CC-Link IE Field Basic',
               chain: [
-                { id: 'n10-y0-cc', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n10-cclink', kind: 'instruction', opcode: 'CCLINK', address: 'D40', preset: 'K1', operand2: 'D50' },
+                { id: 'n20-y0-cc', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n20-cclink', kind: 'instruction', opcode: 'CCLINK', address: 'D40', preset: 'K1', operand2: 'D50' },
               ],
             },
             {
-              id: 'r10-e-0003',
+              id: 'r20-e-0003',
               number: '0003',
               comment: 'Transmit Telemetry Frame Over 100BASE-TX TCP Socket (SPSOCSND D20)',
               chain: [
-                { id: 'n10-y0-e', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n10-eth', kind: 'instruction', opcode: 'SPSOCSND', address: 'D20', preset: 'K1' },
+                { id: 'n20-y0-e', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n20-eth', kind: 'instruction', opcode: 'SPSOCSND', address: 'D20', preset: 'K1' },
               ],
             },
           ],

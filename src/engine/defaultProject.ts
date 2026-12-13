@@ -21,7 +21,7 @@ export const DEFAULT_LABELS: SymbolicLabel[] = [
   {
     address: 'X1',
     tagName: 'Stop_PB',
-    description: 'Stop Pushbutton (NC)',
+    description: 'Stop Pushbutton (NC, 1=Idle, 0=Pressed)',
     pinBinding: 'Plant_Stop_PB',
     dataType: 'BIT',
   },
@@ -42,14 +42,14 @@ export const DEFAULT_LABELS: SymbolicLabel[] = [
   {
     address: 'X4',
     tagName: 'E_Stop_OK',
-    description: 'Safety Relay E-Stop Loop Healthy (24V DC)',
+    description: 'Safety Relay E-Stop Loop Healthy (NC, 1=Safe, 0=Trip)',
     pinBinding: 'Safety_EStop_Loop',
     dataType: 'BIT',
   },
   {
     address: 'X5',
     tagName: 'Thermal_OL',
-    description: 'Motor M1 Thermal Overload Trip Contact',
+    description: 'Motor M1 Thermal Overload Trip (0=Healthy, 1=Trip)',
     pinBinding: 'Motor_M1_OL_Fault',
     dataType: 'BIT',
   },
@@ -132,7 +132,7 @@ export const DEFAULT_PROGRAM_BLOCKS: LadderProgramBlock[] = [
       {
         id: 'rung-0000',
         number: '0000',
-        comment: 'Sequence Step No.1 — Conveyor Motor M1 Seal-In Latch with Safety Interlock',
+        comment: 'Motor M1 3-Wire Seal-In Circuit with NC Stop (X1), E-Stop (X4) & Overload (X5)',
         chain: [
           {
             id: 'par-0000',
@@ -159,7 +159,7 @@ export const DEFAULT_PROGRAM_BLOCKS: LadderProgramBlock[] = [
           {
             id: 'n-0000-x1',
             kind: 'instruction',
-            opcode: 'LDI',
+            opcode: 'LD',
             address: 'X1',
           },
           {
@@ -167,6 +167,12 @@ export const DEFAULT_PROGRAM_BLOCKS: LadderProgramBlock[] = [
             kind: 'instruction',
             opcode: 'LD',
             address: 'X4',
+          },
+          {
+            id: 'n-0000-x5',
+            kind: 'instruction',
+            opcode: 'LDI',
+            address: 'X5',
           },
           {
             id: 'n-0000-y0-out',
@@ -179,7 +185,7 @@ export const DEFAULT_PROGRAM_BLOCKS: LadderProgramBlock[] = [
       {
         id: 'rung-0001',
         number: '0001',
-        comment: 'Station A Liquid Dosing Control — Activated by Sensor_A (X2) + Timer T0',
+        comment: 'Station A Liquid Dosing Control — Activated by Sensor_A (X2) + Timer T0 (0.3s)',
         chain: [
           {
             id: 'n-0001-y0',
@@ -198,7 +204,7 @@ export const DEFAULT_PROGRAM_BLOCKS: LadderProgramBlock[] = [
             kind: 'instruction',
             opcode: 'TON',
             address: 'T0',
-            preset: 'K5',
+            preset: 'K3',
           },
           {
             id: 'n-0001-y1',
@@ -236,16 +242,35 @@ export const DEFAULT_PROGRAM_BLOCKS: LadderProgramBlock[] = [
       {
         id: 'rung-0003',
         number: '0003',
-        comment: 'Thermal Overload Fault Alarm Beacon (Y3)',
+        comment: 'Green Run Stack Beacon (Y4) Active While Conveyor Drive Running',
         chain: [
           {
-            id: 'n-0003-x5',
+            id: 'n-0003-y0',
+            kind: 'instruction',
+            opcode: 'LD',
+            address: 'Y0',
+          },
+          {
+            id: 'n-0003-y4',
+            kind: 'instruction',
+            opcode: 'OUT',
+            address: 'Y4',
+          },
+        ],
+      },
+      {
+        id: 'rung-0004',
+        number: '0004',
+        comment: 'Thermal Overload Fault Alarm Stack Beacon (Y3)',
+        chain: [
+          {
+            id: 'n-0004-x5',
             kind: 'instruction',
             opcode: 'LD',
             address: 'X5',
           },
           {
-            id: 'n-0003-y3',
+            id: 'n-0004-y3',
             kind: 'instruction',
             opcode: 'OUT',
             address: 'Y3',

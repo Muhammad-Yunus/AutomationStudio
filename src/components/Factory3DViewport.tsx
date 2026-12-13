@@ -114,6 +114,7 @@ export const Factory3DViewport: React.FC<Factory3DViewportProps> = ({
       renderer = new THREE.WebGLRenderer({
         antialias: !isSoftwareGl,
         powerPreference: 'high-performance',
+        preserveDrawingBuffer: true,
       });
     } catch {
       setWebglError('3D Factory viewport unavailable.');
@@ -295,5 +296,5 @@ export const Factory3DViewport: React.FC<Factory3DViewportProps> = ({
     );
   }
 
-  return <div ref={mountRef} className="w-full h-full relative select-none overflow-hidden" />;
+  return <div ref={mountRef} data-capture-target="factory-3d" className="w-full h-full relative select-none overflow-hidden" />;
 };

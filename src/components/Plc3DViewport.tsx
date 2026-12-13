@@ -109,6 +109,7 @@ export const Plc3DViewport: React.FC<Plc3DViewportProps> = ({
       renderer = new THREE.WebGLRenderer({
         antialias: !isSoftwareGl,
         powerPreference: 'high-performance',
+        preserveDrawingBuffer: true,
       });
     } catch {
       setWebglError('WebGL viewport unavailable in this browser context.');
@@ -368,5 +369,5 @@ export const Plc3DViewport: React.FC<Plc3DViewportProps> = ({
     );
   }
 
-  return <div ref={mountRef} className="w-full h-full relative select-none overflow-hidden" />;
+  return <div ref={mountRef} data-capture-target="plc-3d" className="w-full h-full relative select-none overflow-hidden" />;
 };

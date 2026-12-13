@@ -59,6 +59,7 @@ export const SORTING_DOSING_PLANT: FactoryPlantExtension = {
     { tag: 'Dosing_Solenoid_Y1', direction: 'PLC_OUT_TO_ACTUATOR_IN', defaultAddress: 'Y1', description: 'Liquid Dosing ElectroValve' },
     { tag: 'Pneumatic_Sorter_Y2', direction: 'PLC_OUT_TO_ACTUATOR_IN', defaultAddress: 'Y2', description: 'Pneumatic Reject Pusher Cylinder' },
     { tag: 'Alarm_Stack_Red', direction: 'PLC_OUT_TO_ACTUATOR_IN', defaultAddress: 'Y3', description: 'Fault Stack Light Beacon' },
+    { tag: 'Run_Stack_Green', direction: 'PLC_OUT_TO_ACTUATOR_IN', defaultAddress: 'Y4', description: 'Green Line Running Indicator' },
     { tag: 'VFD_Speed_Reference', direction: 'PLC_REG_TO_DRIVE', defaultAddress: 'D10', description: 'Conveyor VFD Speed Register (0.01 Hz)' },
   ],
   cameraPresets: [
@@ -193,9 +194,15 @@ export const SORTING_DOSING_PLANT: FactoryPlantExtension = {
     rollerL.position.set(-5.5, 1.0, 0);
     const rollerR = new THREE.Mesh(rollerGeo, aluminumMat);
     rollerR.position.set(4.7, 1.0, 0);
-    conveyorGroup.add(rollerL, rollerR);
+    const vfdMotorMat = new THREE.MeshStandardMaterial({ color: 0x0265b8, roughness: 0.35, metalness: 0.55 });
+    const vfdMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.44, 16), vfdMotorMat);
+    vfdMotor.rotation.x = Math.PI / 2;
+    vfdMotor.position.set(4.65, 0.92, -0.82);
+    const vfdGearbox = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.22), darkSteelMat);
+    vfdGearbox.position.set(4.65, 0.96, -0.56);
+    conveyorGroup.add(rollerL, rollerR, vfdMotor, vfdGearbox);
     group.add(conveyorGroup);
-    disposables.push(beltGeo, sideRailGeo, legGeo, legCrossGeo, rollerGeo);
+    disposables.push(beltGeo, sideRailGeo, legGeo, legCrossGeo, rollerGeo, vfdMotorMat);
 
     // 3. Station A: Liquid Dosing Tank, Gantry, Nozzle (Y1) & Sensor_A (X2)
     const dosingX = -1.6;
@@ -357,6 +364,21 @@ export const SORTING_DOSING_PLANT: FactoryPlantExtension = {
     const tierR = new THREE.Mesh(tierGeo, stackRedMat);
     tierR.position.set(-4.9, 2.28, 1.45);
     group.add(pole, tierG, tierA, tierR);
+
+    // Operator Start/Stop/E-Stop Pedestal & Safety Curtain Pillars
+    const opPost = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.12, 0.11), darkSteelMat);
+    opPost.position.set(-5.6, 0.56, 1.45);
+    const opHead = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.18, 0.28), frameMat);
+    opHead.position.set(-5.6, 1.18, 1.45);
+    const pbStart = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.04, 12), stackGreenMat);
+    pbStart.position.set(-5.68, 1.28, 1.45);
+    const pbStop = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.04, 12), stackRedMat);
+    pbStop.position.set(-5.52, 1.28, 1.45);
+    const curtainL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.95, 0.1), safetyYellowMat);
+    curtainL.position.set(-5.85, 0.975, -1.35);
+    const curtainR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.95, 0.1), safetyYellowMat);
+    curtainR.position.set(4.9, 0.975, -1.35);
+    group.add(opPost, opHead, pbStart, pbStop, curtainL, curtainR);
     disposables.push(poleGeo, tierGeo, stackGreenMat, stackAmberMat, stackRedMat);
 
     // Tote Geometries & Materials
@@ -441,6 +463,7 @@ export const SORTING_DOSING_PLANT: FactoryPlantExtension = {
         const addrValve = tagMap['Dosing_Solenoid_Y1'] || 'Y1';
         const addrPusher = tagMap['Pneumatic_Sorter_Y2'] || 'Y2';
         const addrFault = tagMap['Alarm_Stack_Red'] || 'Y3';
+        const addrRun = tagMap['Run_Stack_Green'] || 'Y4';
         const addrSpeedReg = tagMap['VFD_Speed_Reference'] || 'D10';
         const addrSensorA = tagMap['PhotoEye_Dosing_A'] || 'X2';
         const addrSensorB = tagMap['PhotoEye_Reject_B'] || 'X3';
@@ -449,7 +472,8 @@ export const SORTING_DOSING_PLANT: FactoryPlantExtension = {
         const motorOn = plcRunning && Boolean(plcOutputs[addrMotor]);
         const valveOn = plcRunning && Boolean(plcOutputs[addrValve]);
         const pusherOn = plcRunning && Boolean(plcOutputs[addrPusher]);
-        const faultOn = Boolean(plcOutputs[addrFault]);
+        const faultOn = plcRunning && Boolean(plcOutputs[addrFault]);
+        const runGreenOn = plcRunning && Boolean(plcOutputs[addrRun]);
 
         const rawHz = plcRegisters[addrSpeedReg] ?? plcRegisters['D10'] ?? 3000;
         const speedNorm = THREE.MathUtils.clamp(rawHz / 3000, 0.3, 2.0);
@@ -484,8 +508,8 @@ export const SORTING_DOSING_PLANT: FactoryPlantExtension = {
         pusherAssembly.position.z = -0.65 + pusherExt;
 
         // Stack lights
-        stackGreenMat.emissive.setHex(motorOn ? 0x22c55e : 0x000000);
-        stackGreenMat.emissiveIntensity = motorOn ? 1.6 : 0;
+        stackGreenMat.emissive.setHex(runGreenOn ? 0x22c55e : 0x000000);
+        stackGreenMat.emissiveIntensity = runGreenOn ? 1.6 : 0;
         stackAmberMat.emissive.setHex(valveOn || pusherOn ? 0xf59e0b : 0x000000);
         stackAmberMat.emissiveIntensity = valveOn || pusherOn ? 1.6 : 0;
         const flash = Math.sin(elapsedTotal * 12) > 0;

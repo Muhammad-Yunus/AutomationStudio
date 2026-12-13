@@ -127,7 +127,7 @@ export const WorkspaceHub: React.FC<WorkspaceHubProps> = ({
               Project Workspace Hub
             </h1>
             <p className="text-xs sm:text-sm text-[#475569] mt-0.5">
-              Select a saved SQLite project or launch any of the 10 pre-engineered Mitsubishi FX5U-32MR/ES &amp; Factory I/O 3D cells.
+              Select a saved SQLite project or launch any of the 20 pre-engineered Mitsubishi FX5U-32MR/ES &amp; Factory I/O 3D cells.
             </p>
           </div>
 
@@ -244,7 +244,7 @@ export const WorkspaceHub: React.FC<WorkspaceHubProps> = ({
           )}
         </section>
 
-        {/* Section 2: 10 Factory Automation Presets */}
+        {/* Section 2: 20 Factory Automation Presets */}
         <section className="space-y-3 pb-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">

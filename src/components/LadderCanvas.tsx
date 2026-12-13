@@ -649,7 +649,7 @@ export const LadderCanvas: React.FC<LadderCanvasProps> = ({
                     e.stopPropagation();
                     onDeleteRung(rung.id);
                   }}
-                  title="Delete Rung"
+                  title="Delete Network"
                   className="p-1 text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] rounded transition-colors cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />

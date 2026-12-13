@@ -281,10 +281,11 @@ export class PlcRuntimeEngine {
   private pidPrevErrors: Record<string, number> = {};
   private mcZoneEnabled = true;
   private haltedThisScan = false;
-  private safetyAddresses: string[] = ['X4'];
+  private safetyAddresses: string[] = ['X1', 'X4'];
   private faultAddresses: string[] = ['Y3', 'Q0.3'];
 
   constructor() {
+    this.bits['X1'] = true;
     this.bits['X4'] = true;
     this.bits['SM400'] = true;
   }
@@ -334,7 +335,7 @@ export class PlcRuntimeEngine {
     this.commsActive = false;
     const nextBits: Record<string, boolean> = { SM400: true };
     for (const addr of this.safetyAddresses) {
-      nextBits[addr] = this.bits[addr] ?? true;
+      nextBits[addr] = true;
     }
     this.bits = nextBits;
     this.forcedInputs = {};
