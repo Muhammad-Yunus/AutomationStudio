@@ -230,7 +230,7 @@ export const CONTROL_BENCH_PLANT: FactoryPlantExtension = {
     termBox.position.set(1.25, 2.08, 0.1);
     group.add(termBox);
 
-    // Spinning Shaft + Slotted Optical Encoder Disk
+    // Spinning Shaft + Slotted Optical Encoder Disk + Directional Fin Spokes
     const rotorGroup = new THREE.Group();
     rotorGroup.position.set(1.82, 1.62, 0.1);
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.72, 16), alumMat);
@@ -243,13 +243,30 @@ export const CONTROL_BENCH_PLANT: FactoryPlantExtension = {
     marker1.position.x = 0.48;
     const marker2 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.56), darkSteelMat);
     marker2.position.x = 0.48;
-    rotorGroup.add(shaft, flywheel, marker1, marker2);
+    const hubCap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.11, 16), motorBlueMat);
+    hubCap.rotation.z = Math.PI / 2;
+    hubCap.position.x = 0.48;
+    rotorGroup.add(shaft, flywheel, marker1, marker2, hubCap);
     group.add(rotorGroup);
+
+    // Electromagnetic Holding Brake Caliper & Solenoid Actuator (Y2: 1=Released, 0=Clamped)
+    const brakeMount = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 0.18), steelMat);
+    brakeMount.position.set(2.3, 1.35, -0.38);
+    const brakeArmGroup = new THREE.Group();
+    brakeArmGroup.position.set(2.3, 1.62, -0.32);
+    const brakeArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.34), ledBlueMat);
+    brakeArm.position.set(0, 0, 0.12);
+    const brakePad = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 0.07), safetyYellowMat);
+    brakePad.position.set(0, 0, 0.25);
+    brakeArmGroup.add(brakeArm, brakePad);
+    group.add(brakeMount, brakeArmGroup);
 
     // Shaft Optical Sensor Head (X6)
     const encHead = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.24, 0.14), darkSteelMat);
     encHead.position.set(2.3, 1.98, 0.1);
-    group.add(encHead);
+    const encLed = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.06), ledAmberMat);
+    encLed.position.set(2.3, 2.11, 0.1);
+    group.add(encHead, encLed);
 
     // 4-Tier Industrial Signal Tower Light (Green Y4/Y0, Blue Y2, Amber Y1, Red Y3)
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.85, 12), alumMat);
@@ -274,18 +291,25 @@ export const CONTROL_BENCH_PLANT: FactoryPlantExtension = {
     let revolutions = 0;
     let prevQuadrant = 0;
     let encPulseTimer = 0;
+    let brakePos = 0;
     let elapsed = 0;
 
     return {
       group,
       spawnWorkpiece() {
-        // Trigger visual revolution counter test
+        // Trigger manual 1-revolution jog test & optical encoder pulse
         shaftAngle += Math.PI * 0.5;
+        rotorGroup.rotation.x = shaftAngle;
+        revolutions++;
+        encPulseTimer = 0.2;
       },
       resetPlant() {
         shaftAngle = 0;
+        rotorGroup.rotation.x = 0;
         revolutions = 0;
+        prevQuadrant = 0;
         encPulseTimer = 0;
+        brakePos = 0;
       },
       step(dtSec, { plcOutputs, plcRegisters, plcRunning, tagMap, setSensorInput }) {
         elapsed += dtSec;
@@ -306,10 +330,10 @@ export const CONTROL_BENCH_PLANT: FactoryPlantExtension = {
         const rawHz = plcRegisters[speedAddr] ?? 3000;
         const speedNorm = THREE.MathUtils.clamp(rawHz / 3000, 0.25, 2.0);
         const dir = y1 && !y0 ? -1 : 1;
-        const spinning = y0 || (y1 && !y3);
+        const spinning = (y0 || y1) && !y3;
 
         if (spinning) {
-          const deltaAngle = dtSec * (y0 ? 9.5 : 5.5) * speedNorm * dir;
+          const deltaAngle = dtSec * (y0 ? 9.5 : 6.5) * speedNorm * dir;
           shaftAngle += deltaAngle;
           rotorGroup.rotation.x = shaftAngle;
           const q = Math.floor(Math.abs(shaftAngle) / (Math.PI * 2));
@@ -325,15 +349,26 @@ export const CONTROL_BENCH_PLANT: FactoryPlantExtension = {
         }
         setSensorInput(encAddr, encPulseTimer > 0);
 
-        // Depress physical pushbuttons when PLC inputs are active
+        // Retract electromagnetic holding brake caliper when Y2=1, clamp when Y2=0
+        brakePos = THREE.MathUtils.damp(brakePos, y2 ? -0.14 : 0.0, 14, dtSec);
+        brakeArmGroup.position.z = -0.32 + brakePos;
+
+        // Depress & illuminate physical console pushbuttons/selectors + E-Stop mushroom
         const x0 = Boolean(plcOutputs[tagMap['Plant_Start_PB'] || 'X0']);
         const x1 = Boolean(plcOutputs[tagMap['Plant_Stop_PB'] || 'X1']);
         const x2 = Boolean(plcOutputs[tagMap['Aux_Selector_A'] || 'X2']);
         const x3 = Boolean(plcOutputs[tagMap['Aux_Selector_B'] || 'X3']);
+        const x4 = plcOutputs[tagMap['Safety_EStop_Loop'] || 'X4'] !== false;
         btnStart.position.y = x0 ? 1.455 : 1.48;
         btnStop.position.y = !x1 ? 1.455 : 1.48;
         btnAuxA.position.y = x2 ? 1.455 : 1.48;
         btnAuxB.position.y = x3 ? 1.455 : 1.48;
+        eStopCap.position.y = x4 ? 1.54 : 1.49;
+
+        pbStartMat.emissiveIntensity = x0 ? 1.4 : 0.25;
+        pbStopMat.emissiveIntensity = !x1 ? 1.5 : 0.15;
+        pbAuxAMat.emissiveIntensity = x2 ? 1.4 : 0.1;
+        pbAuxBMat.emissiveIntensity = x3 ? 1.4 : 0.1;
 
         // Contactor plunger travel & Stack Lights
         relayPlungers[0].position.z = y0 ? -0.58 : -0.54;
@@ -345,15 +380,15 @@ export const CONTROL_BENCH_PLANT: FactoryPlantExtension = {
         ledGreenMat.emissive.setHex(greenActive ? 0x22c55e : 0x000000);
         ledGreenMat.emissiveIntensity = greenActive ? 1.8 : 0;
 
-        ledAmberMat.emissive.setHex(y1 ? 0xf59e0b : 0x000000);
-        ledAmberMat.emissiveIntensity = y1 ? 1.8 : 0;
+        ledAmberMat.emissive.setHex(y1 || encPulseTimer > 0 ? 0xf59e0b : 0x000000);
+        ledAmberMat.emissiveIntensity = y1 || encPulseTimer > 0 ? 1.8 : 0;
 
         ledBlueMat.emissive.setHex(y2 ? 0x0ea5e9 : 0x000000);
         ledBlueMat.emissiveIntensity = y2 ? 1.8 : 0;
 
         const flash = Math.sin(elapsed * 11) > 0;
-        ledRedMat.emissive.setHex(y3 && flash ? 0xef4444 : 0x000000);
-        ledRedMat.emissiveIntensity = y3 && flash ? 2.2 : 0;
+        ledRedMat.emissive.setHex((y3 && flash) || !x4 ? 0xef4444 : 0x000000);
+        ledRedMat.emissiveIntensity = y3 && flash ? 2.2 : !x4 ? 1.4 : 0;
 
         // Analog needle dial deflection
         const targetNeedle = spinning ? THREE.MathUtils.lerp(2.1, -1.8, (rawHz / 6000)) : 2.15;

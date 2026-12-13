@@ -24,19 +24,19 @@ const cloneLabels = (extra: SymbolicLabel[] = []): SymbolicLabel[] => [
 ];
 
 const controlBenchLabels = (extra: SymbolicLabel[] = []): SymbolicLabel[] => [
-  { address: 'X0', tagName: 'Start_PB', description: 'Green Start Pushbutton (NO)', pinBinding: 'Plant_Start_PB', dataType: 'BIT' },
+  { address: 'X0', tagName: 'Start_PB', description: 'Green Start / Forward Jog Pushbutton (NO)', pinBinding: 'Plant_Start_PB', dataType: 'BIT' },
   { address: 'X1', tagName: 'Stop_PB', description: 'Red Stop Pushbutton (NC, 1=Idle, 0=Pressed)', pinBinding: 'Plant_Stop_PB', dataType: 'BIT' },
-  { address: 'X2', tagName: 'Aux_PB_A', description: 'Auxiliary Selector / Hand A (X2)', pinBinding: 'Aux_Selector_A', dataType: 'BIT' },
-  { address: 'X3', tagName: 'Aux_PB_B', description: 'Auxiliary Selector / Hand B (X3)', pinBinding: 'Aux_Selector_B', dataType: 'BIT' },
+  { address: 'X2', tagName: 'Aux_PB_A', description: 'Aux Selector A: Reverse / Hand Switch (X2)', pinBinding: 'Aux_Selector_A', dataType: 'BIT' },
+  { address: 'X3', tagName: 'Aux_PB_B', description: 'Aux Selector B: High-Speed 50Hz Switch (X3)', pinBinding: 'Aux_Selector_B', dataType: 'BIT' },
   { address: 'X4', tagName: 'E_Stop_OK', description: 'Safety Relay E-Stop Loop Healthy (NC, 1=Safe, 0=Trip)', pinBinding: 'Safety_EStop_Loop', dataType: 'BIT' },
   { address: 'X5', tagName: 'Motor_OL', description: 'Motor Thermal Overload Fault (0=Healthy, 1=Trip)', pinBinding: 'Motor_M1_OL_Fault', dataType: 'BIT' },
-  { address: 'X6', tagName: 'Shaft_Enc', description: 'Motor Shaft Encoder Pulse', pinBinding: 'Encoder_Pulse_X6', dataType: 'BIT' },
-  { address: 'Y0', tagName: 'Motor_K1', description: 'Main Contactor & Motor Rotor', pinBinding: 'Conveyor_Belt_M1', dataType: 'BIT' },
-  { address: 'Y1', tagName: 'Aux_Y1', description: 'Reverse Contactor / Amber Beacon', pinBinding: 'Reverse_Or_Aux_Y1', dataType: 'BIT' },
-  { address: 'Y2', tagName: 'Brake_Y2', description: 'Holding Brake / Blue Pilot Lamp', pinBinding: 'Brake_Or_Solenoid_Y2', dataType: 'BIT' },
-  { address: 'Y3', tagName: 'Fault_Red', description: 'Red Fault Stack Light', pinBinding: 'Alarm_Stack_Red', dataType: 'BIT' },
-  { address: 'Y4', tagName: 'Run_Green', description: 'Green Run Pilot Indicator', pinBinding: 'Run_Stack_Green', dataType: 'BIT' },
-  { address: 'D10', tagName: 'Motor_Hz', description: 'Drive Speed Reference (0.01 Hz)', pinBinding: 'VFD_Speed_Reference', dataType: 'WORD' },
+  { address: 'X6', tagName: 'Shaft_Enc', description: 'Motor Shaft Optical Encoder Pulse (X6)', pinBinding: 'Encoder_Pulse_X6', dataType: 'BIT' },
+  { address: 'Y0', tagName: 'Motor_K1', description: 'Main Contactor K1 Forward Drive (Y0)', pinBinding: 'Conveyor_Belt_M1', dataType: 'BIT' },
+  { address: 'Y1', tagName: 'Reverse_Y1', description: 'Reverse Contactor K2 / Amber Beacon (Y1)', pinBinding: 'Reverse_Or_Aux_Y1', dataType: 'BIT' },
+  { address: 'Y2', tagName: 'Brake_Y2', description: 'Electromagnetic Brake Release / Blue Lamp (Y2)', pinBinding: 'Brake_Or_Solenoid_Y2', dataType: 'BIT' },
+  { address: 'Y3', tagName: 'Fault_Red', description: 'Red Fault Stack Light (Y3)', pinBinding: 'Alarm_Stack_Red', dataType: 'BIT' },
+  { address: 'Y4', tagName: 'Run_Green', description: 'Green Run Pilot Indicator (Y4)', pinBinding: 'Run_Stack_Green', dataType: 'BIT' },
+  { address: 'D10', tagName: 'Motor_Hz', description: 'VFD Frequency Reference (3000=30Hz, 5000=50Hz)', pinBinding: 'VFD_Speed_Reference', dataType: 'WORD' },
   ...extra,
 ];
 
@@ -59,23 +59,25 @@ const rotaryLabels = (extra: SymbolicLabel[] = []): SymbolicLabel[] => [
 ];
 
 export const PRESET_PROJECTS: PresetProjectSpec[] = [
-  // 01. Basic: Direct Pushbutton & Pilot Lamp
+  // 01. Basic: Direct Pushbutton Jog (No Seal-In) & Full Control Bench I/O
   {
     id: 'preset-01-direct-io-lamp',
     code: '01',
-    title: 'Direct Pushbutton Jog & Pilot Lamp',
+    title: 'Direct Pushbutton Jog & Motor Bench I/O',
     difficulty: 'Basic',
     category: 'Simple Discrete I/O',
     factoryExtensionId: 'control-bench-3d',
     factoryName: 'Industrial Control Panel & Motor Bench 3D',
     plcModelId: 'fx5u-32mr-es',
-    summary: 'Simplest PLC starter circuit: momentary Start PB (X0) directly jogs motor contactor Y0 while Aux switch X2 lights green pilot Y4 and overload X5 trips alarm Y3.',
-    featuredOpcodes: ['LD', 'LDI', 'OUT'],
+    summary: 'Pure momentary Jog control (no seal-in latch): hold X0 for Forward (Y0) or X2 for Reverse (Y1), X3 selects 30/50 Hz (D10), Y2 releases brake, X6 counts revs (C0), and X1/X4/X5 guard safety.',
+    featuredOpcodes: ['LD', 'LDI', 'MOV', 'CTU'],
     buildProject: () => ({
       name: '01_Direct_IO_Pushbutton.plcproj',
       plcModelId: 'fx5u-32mr-es',
       factoryExtensionId: 'control-bench-3d',
-      labels: controlBenchLabels(),
+      labels: controlBenchLabels([
+        { address: 'C0', tagName: 'Rev_Count', description: 'Shaft Optical Encoder Revolutions', dataType: 'COUNTER' },
+      ]),
       customInstructions: [],
       programBlocks: [
         {
@@ -86,35 +88,101 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r01-0000',
               number: '0000',
-              comment: 'Direct Jog Motor Contactor (Y0) When Start PB (X0) Pressed & Safe',
+              comment: 'Direct Jog Forward (NO Latch): Hold X0 with NC Stop (X1=1), E-Stop (X4=1), No OL (X5=0) -> Y0',
               chain: [
                 { id: 'n01-x0', kind: 'instruction', opcode: 'LD', address: 'X0' },
                 { id: 'n01-x1', kind: 'instruction', opcode: 'LD', address: 'X1' },
                 { id: 'n01-x4', kind: 'instruction', opcode: 'LD', address: 'X4' },
                 { id: 'n01-x5', kind: 'instruction', opcode: 'LDI', address: 'X5' },
+                { id: 'n01-y1-ni', kind: 'instruction', opcode: 'LDI', address: 'Y1' },
                 { id: 'n01-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
               ],
             },
             {
               id: 'r01-0001',
               number: '0001',
-              comment: 'Green Pilot Lamp (Y4) Follows Aux Selector X2 or Motor Y0',
+              comment: 'Direct Jog Reverse (NO Latch): Hold Aux_PB_A (X2) Mutually Interlocked With Y0 -> Y1',
+              chain: [
+                { id: 'n01-x2-r', kind: 'instruction', opcode: 'LD', address: 'X2' },
+                { id: 'n01-x1-r', kind: 'instruction', opcode: 'LD', address: 'X1' },
+                { id: 'n01-x4-r', kind: 'instruction', opcode: 'LD', address: 'X4' },
+                { id: 'n01-x5-r', kind: 'instruction', opcode: 'LDI', address: 'X5' },
+                { id: 'n01-y0-ni', kind: 'instruction', opcode: 'LDI', address: 'Y0' },
+                { id: 'n01-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+              ],
+            },
+            {
+              id: 'r01-0002',
+              number: '0002',
+              comment: 'Release Electromagnetic Brake Caliper & Blue Pilot (Y2) While Motor Energized',
+              chain: [
+                {
+                  id: 'par-01-brk',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n01-y0-b', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                    [{ id: 'n01-y1-b', kind: 'instruction', opcode: 'LD', address: 'Y1' }],
+                  ],
+                },
+                { id: 'n01-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+              ],
+            },
+            {
+              id: 'r01-0003',
+              number: '0003',
+              comment: 'Green Run Stack Indicator (Y4) Active During Forward or Reverse Jog',
               chain: [
                 {
                   id: 'par-01-lamp',
                   kind: 'parallel',
                   branches: [
-                    [{ id: 'n01-x2', kind: 'instruction', opcode: 'LD', address: 'X2' }],
                     [{ id: 'n01-y0-run', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                    [{ id: 'n01-y1-run', kind: 'instruction', opcode: 'LD', address: 'Y1' }],
                   ],
                 },
                 { id: 'n01-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
               ],
             },
             {
-              id: 'r01-0002',
-              number: '0002',
-              comment: 'Thermal Overload Red Fault Beacon (Y3)',
+              id: 'r01-0004',
+              number: '0004',
+              comment: 'Normal 30.0 Hz Speed Reference (MOV K3000 -> D10) When Aux_PB_B (X3) OFF',
+              chain: [
+                { id: 'n01-x3-lo', kind: 'instruction', opcode: 'LDI', address: 'X3' },
+                { id: 'n01-mov-30', kind: 'instruction', opcode: 'MOV', address: 'K3000', operand2: 'D10' },
+              ],
+            },
+            {
+              id: 'r01-0005',
+              number: '0005',
+              comment: 'High-Speed 50.0 Hz Reference (MOV K5000 -> D10) When Aux_PB_B (X3) ON',
+              chain: [
+                { id: 'n01-x3-hi', kind: 'instruction', opcode: 'LD', address: 'X3' },
+                { id: 'n01-mov-50', kind: 'instruction', opcode: 'MOV', address: 'K5000', operand2: 'D10' },
+              ],
+            },
+            {
+              id: 'r01-0006',
+              number: '0006',
+              comment: 'Count Shaft Optical Encoder Pulses (LDP X6 -> CTU C0 K20)',
+              chain: [
+                { id: 'n01-x6', kind: 'instruction', opcode: 'LDP', address: 'X6' },
+                { id: 'n01-c0', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K20' },
+              ],
+            },
+            {
+              id: 'r01-0007',
+              number: '0007',
+              comment: 'Reset Encoder Counter C0 When NC Stop Pushbutton Pressed (LDI X1)',
+              chain: [
+                { id: 'n01-x1-rst', kind: 'instruction', opcode: 'LDI', address: 'X1' },
+                { id: 'n01-c0-rst', kind: 'instruction', opcode: 'RST', address: 'C0' },
+              ],
+            },
+            {
+              id: 'r01-0008',
+              number: '0008',
+              comment: 'Thermal Overload Red Fault Beacon (Y3) Active When X5 = 1',
               chain: [
                 { id: 'n01-x5-flt', kind: 'instruction', opcode: 'LD', address: 'X5' },
                 { id: 'n01-y3', kind: 'instruction', opcode: 'OUT', address: 'Y3' },
@@ -136,7 +204,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
     factoryExtensionId: 'control-bench-3d',
     factoryName: 'Industrial Control Panel & Motor Bench 3D',
     plcModelId: 'fx5u-32mr-es',
-    summary: 'Classic 3-wire latching contactor circuit holding 3-phase motor Y0 via OR seal-in branch, NC Stop X1, E-Stop safety loop X4, and encoder counter C0.',
+    summary: 'Classic 3-wire latching starter holding Y0 via OR seal-in branch, NC Stop X1, E-Stop X4, Brake release Y2, 30/50 Hz speed selector X3 (D10), and shaft counter C0.',
     featuredOpcodes: ['LD', 'LDI', 'OR', 'CTU'],
     buildProject: () => ({
       name: '02_Motor_SealIn_Interlock.plcproj',
@@ -153,7 +221,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r02-0000',
               number: '0000',
-              comment: 'Motor Contactor K1 (Y0) 3-Wire Seal-In with NC Stop & E-Stop',
+              comment: 'Motor Contactor K1 (Y0) 3-Wire Seal-In with NC Stop (X1), E-Stop (X4) & OL (X5)',
               chain: [
                 {
                   id: 'par-02-start',
@@ -172,24 +240,77 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r02-0001',
               number: '0001',
-              comment: 'Green Run Beacon (Y4) & Encoder Revolution Counter (C0)',
+              comment: 'Electromagnetic Brake Release Solenoid (Y2) & Blue Pilot While Running',
+              chain: [
+                { id: 'n02-y0-b', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n02-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+              ],
+            },
+            {
+              id: 'r02-0002',
+              number: '0002',
+              comment: 'Green Run Beacon (Y4) While Contactor Y0 Latched',
               chain: [
                 { id: 'n02-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
                 { id: 'n02-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
               ],
             },
             {
-              id: 'r02-0002',
-              number: '0002',
-              comment: 'Count Motor Shaft Pulses (X6 -> CTU C0 K25)',
+              id: 'r02-0003',
+              number: '0003',
+              comment: 'Aux Amber Beacon (Y1) on Aux_PB_A (X2) or Batch Target Reached (C0)',
+              chain: [
+                {
+                  id: 'par-02-aux',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n02-x2-a', kind: 'instruction', opcode: 'LD', address: 'X2' }],
+                    [{ id: 'n02-c0-a', kind: 'instruction', opcode: 'LD', address: 'C0' }],
+                  ],
+                },
+                { id: 'n02-y0-a', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n02-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+              ],
+            },
+            {
+              id: 'r02-0004',
+              number: '0004',
+              comment: 'Normal 30.0 Hz Reference (D10=K3000) When Aux_PB_B (X3) OFF',
+              chain: [
+                { id: 'n02-x3-lo', kind: 'instruction', opcode: 'LDI', address: 'X3' },
+                { id: 'n02-mov-30', kind: 'instruction', opcode: 'MOV', address: 'K3000', operand2: 'D10' },
+              ],
+            },
+            {
+              id: 'r02-0005',
+              number: '0005',
+              comment: 'High-Speed 50.0 Hz Reference (D10=K5000) When Aux_PB_B (X3) ON',
+              chain: [
+                { id: 'n02-x3-hi', kind: 'instruction', opcode: 'LD', address: 'X3' },
+                { id: 'n02-mov-50', kind: 'instruction', opcode: 'MOV', address: 'K5000', operand2: 'D10' },
+              ],
+            },
+            {
+              id: 'r02-0006',
+              number: '0006',
+              comment: 'Count Motor Shaft Encoder Pulses (LDP X6 -> CTU C0 K25)',
               chain: [
                 { id: 'n02-x6', kind: 'instruction', opcode: 'LDP', address: 'X6' },
                 { id: 'n02-c0', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K25' },
               ],
             },
             {
-              id: 'r02-0003',
-              number: '0003',
+              id: 'r02-0007',
+              number: '0007',
+              comment: 'Reset Revolution Counter C0 on NC Stop Pressed (LDI X1)',
+              chain: [
+                { id: 'n02-x1-rst', kind: 'instruction', opcode: 'LDI', address: 'X1' },
+                { id: 'n02-c0-rst', kind: 'instruction', opcode: 'RST', address: 'C0' },
+              ],
+            },
+            {
+              id: 'r02-0008',
+              number: '0008',
               comment: 'Overload Red Fault Indicator (Y3)',
               chain: [
                 { id: 'n02-x5-a', kind: 'instruction', opcode: 'LD', address: 'X5' },
@@ -221,6 +342,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
       labels: controlBenchLabels([
         { address: 'T0', tagName: 'Window_Tmr', description: '0.5s Simultaneous Anti-Tie-Down Window', dataType: 'TIMER' },
         { address: 'M0', tagName: 'Tie_Fault', description: 'Single-Hand Timeout Lockout', dataType: 'BIT' },
+        { address: 'C0', tagName: 'Rev_Count', description: 'Shaft Optical Encoder Revolutions', dataType: 'COUNTER' },
       ]),
       customInstructions: [],
       programBlocks: [
@@ -282,6 +404,24 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r03-0004',
               number: '0004',
+              comment: 'Release Brake Solenoid (Y2) & Amber Lockout Warning (Y1)',
+              chain: [
+                { id: 'n03-y0-b', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n03-y2', kind: 'instruction', opcode: 'OUT', address: 'Y2' },
+              ],
+            },
+            {
+              id: 'r03-0005',
+              number: '0005',
+              comment: 'Amber Anti-Tie-Down Lockout Indicator (Y1)',
+              chain: [
+                { id: 'n03-m0-a', kind: 'instruction', opcode: 'LD', address: 'M0' },
+                { id: 'n03-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
+              ],
+            },
+            {
+              id: 'r03-0006',
+              number: '0006',
               comment: 'Green Run Pilot Lamp (Y4) While Two-Hand Output Y0 Active',
               chain: [
                 { id: 'n03-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
@@ -289,8 +429,44 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               ],
             },
             {
-              id: 'r03-0005',
-              number: '0005',
+              id: 'r03-0007',
+              number: '0007',
+              comment: 'VFD Speed Select via Aux_PB_B (X3): 30Hz (K3000) / 50Hz (K5000)',
+              chain: [
+                { id: 'n03-x3-lo', kind: 'instruction', opcode: 'LDI', address: 'X3' },
+                { id: 'n03-mov-30', kind: 'instruction', opcode: 'MOV', address: 'K3000', operand2: 'D10' },
+              ],
+            },
+            {
+              id: 'r03-0008',
+              number: '0008',
+              comment: 'High-Speed 50.0 Hz Reference When Aux_PB_B (X3) ON',
+              chain: [
+                { id: 'n03-x3-hi', kind: 'instruction', opcode: 'LD', address: 'X3' },
+                { id: 'n03-mov-50', kind: 'instruction', opcode: 'MOV', address: 'K5000', operand2: 'D10' },
+              ],
+            },
+            {
+              id: 'r03-0009',
+              number: '0009',
+              comment: 'Shaft Optical Encoder Revolution Counter (LDP X6 -> CTU C0 K20)',
+              chain: [
+                { id: 'n03-x6', kind: 'instruction', opcode: 'LDP', address: 'X6' },
+                { id: 'n03-c0', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K20' },
+              ],
+            },
+            {
+              id: 'r03-0010',
+              number: '0010',
+              comment: 'Reset Revolution Counter on NC Stop Pressed (LDI X1)',
+              chain: [
+                { id: 'n03-x1-rst', kind: 'instruction', opcode: 'LDI', address: 'X1' },
+                { id: 'n03-c0-rst', kind: 'instruction', opcode: 'RST', address: 'C0' },
+              ],
+            },
+            {
+              id: 'r03-0011',
+              number: '0011',
               comment: 'Alarm Red Beacon on Lockout M0 or Thermal Overload X5',
               chain: [
                 {
@@ -328,7 +504,8 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
       factoryExtensionId: 'control-bench-3d',
       labels: controlBenchLabels([
         { address: 'M0', tagName: 'Toggle_Run', description: 'Alternate Flip-Flop Motor Latch', dataType: 'BIT' },
-        { address: 'T0', tagName: 'Blue_Dly', description: 'Blue Pilot On-Delay', dataType: 'TIMER' },
+        { address: 'T0', tagName: 'Blue_Dly', description: 'Blue Pilot / Brake Settling Delay', dataType: 'TIMER' },
+        { address: 'C0', tagName: 'Rev_Count', description: 'Shaft Optical Encoder Revolutions', dataType: 'COUNTER' },
       ]),
       customInstructions: [],
       programBlocks: [
@@ -378,9 +555,16 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r04-0003',
               number: '0003',
-              comment: '1Hz FX5U Special Relay Clock (SM_CLK) Pulses Amber Signal Y1 While Active',
+              comment: '1Hz FX5U Clock (SM_CLK) Pulses Amber Beacon Y1 While Motor Y0 or Test X2 Active',
               chain: [
-                { id: 'n04-y0-a', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                {
+                  id: 'par-04-amber',
+                  kind: 'parallel',
+                  branches: [
+                    [{ id: 'n04-y0-a', kind: 'instruction', opcode: 'LD', address: 'Y0' }],
+                    [{ id: 'n04-x2-a', kind: 'instruction', opcode: 'LD', address: 'X2' }],
+                  ],
+                },
                 { id: 'n04-clk', kind: 'instruction', opcode: 'SM_CLK', address: 'SM412' },
                 { id: 'n04-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
               ],
@@ -388,7 +572,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r04-0004',
               number: '0004',
-              comment: 'Blue Ready Lamp (Y2) After 1.0s Settling Timer (TON T0 K10)',
+              comment: 'Blue Ready Lamp & Brake Solenoid (Y2) After 1.0s Settling Timer (TON T0 K10)',
               chain: [
                 { id: 'n04-y0-b', kind: 'instruction', opcode: 'LD', address: 'Y0' },
                 { id: 'n04-t0', kind: 'instruction', opcode: 'TON', address: 'T0', preset: 'K10' },
@@ -407,6 +591,42 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r04-0006',
               number: '0006',
+              comment: 'Normal 30.0 Hz Speed Reference (D10=K3000) When Aux_PB_B (X3) OFF',
+              chain: [
+                { id: 'n04-x3-lo', kind: 'instruction', opcode: 'LDI', address: 'X3' },
+                { id: 'n04-mov-30', kind: 'instruction', opcode: 'MOV', address: 'K3000', operand2: 'D10' },
+              ],
+            },
+            {
+              id: 'r04-0007',
+              number: '0007',
+              comment: 'High-Speed 50.0 Hz Reference (D10=K5000) When Aux_PB_B (X3) ON',
+              chain: [
+                { id: 'n04-x3-hi', kind: 'instruction', opcode: 'LD', address: 'X3' },
+                { id: 'n04-mov-50', kind: 'instruction', opcode: 'MOV', address: 'K5000', operand2: 'D10' },
+              ],
+            },
+            {
+              id: 'r04-0008',
+              number: '0008',
+              comment: 'Count Shaft Optical Encoder Pulses (LDP X6 -> CTU C0 K20)',
+              chain: [
+                { id: 'n04-x6', kind: 'instruction', opcode: 'LDP', address: 'X6' },
+                { id: 'n04-c0', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K20' },
+              ],
+            },
+            {
+              id: 'r04-0009',
+              number: '0009',
+              comment: 'Reset Encoder Counter C0 on NC Stop Pressed (LDI X1)',
+              chain: [
+                { id: 'n04-x1-rst', kind: 'instruction', opcode: 'LDI', address: 'X1' },
+                { id: 'n04-c0-rst', kind: 'instruction', opcode: 'RST', address: 'C0' },
+              ],
+            },
+            {
+              id: 'r04-0010',
+              number: '0010',
               comment: 'Thermal Overload Red Fault Beacon (Y3)',
               chain: [
                 { id: 'n04-x5-flt', kind: 'instruction', opcode: 'LD', address: 'X5' },
@@ -435,7 +655,10 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
       name: '05_Fwd_Rev_Motor_Interlock.plcproj',
       plcModelId: 'fx5u-32mr-es',
       factoryExtensionId: 'control-bench-3d',
-      labels: controlBenchLabels([{ address: 'T0', tagName: 'Rev_DeadTmr', description: 'Reversing Contactor Delay', dataType: 'TIMER' }]),
+      labels: controlBenchLabels([
+        { address: 'T0', tagName: 'Rev_DeadTmr', description: 'Reversing Contactor Delay', dataType: 'TIMER' },
+        { address: 'C0', tagName: 'Rev_Count', description: 'Shaft Optical Encoder Revolutions', dataType: 'COUNTER' },
+      ]),
       customInstructions: [],
       programBlocks: [
         {
@@ -520,6 +743,42 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r05-0004',
               number: '0004',
+              comment: 'Normal 30.0 Hz Speed Reference (D10=K3000) When Aux_PB_B (X3) OFF',
+              chain: [
+                { id: 'n05-x3-lo', kind: 'instruction', opcode: 'LDI', address: 'X3' },
+                { id: 'n05-mov-30', kind: 'instruction', opcode: 'MOV', address: 'K3000', operand2: 'D10' },
+              ],
+            },
+            {
+              id: 'r05-0005',
+              number: '0005',
+              comment: 'High-Speed 50.0 Hz Reference (D10=K5000) When Aux_PB_B (X3) ON',
+              chain: [
+                { id: 'n05-x3-hi', kind: 'instruction', opcode: 'LD', address: 'X3' },
+                { id: 'n05-mov-50', kind: 'instruction', opcode: 'MOV', address: 'K5000', operand2: 'D10' },
+              ],
+            },
+            {
+              id: 'r05-0006',
+              number: '0006',
+              comment: 'Count Shaft Encoder Revolutions (LDP X6 -> CTU C0 K20)',
+              chain: [
+                { id: 'n05-x6', kind: 'instruction', opcode: 'LDP', address: 'X6' },
+                { id: 'n05-c0', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K20' },
+              ],
+            },
+            {
+              id: 'r05-0007',
+              number: '0007',
+              comment: 'Reset Revolution Counter on NC Stop Pressed (LDI X1)',
+              chain: [
+                { id: 'n05-x1-rst', kind: 'instruction', opcode: 'LDI', address: 'X1' },
+                { id: 'n05-c0-rst', kind: 'instruction', opcode: 'RST', address: 'C0' },
+              ],
+            },
+            {
+              id: 'r05-0008',
+              number: '0008',
               comment: 'Overload Red Beacon (Y3)',
               chain: [
                 { id: 'n05-x5', kind: 'instruction', opcode: 'LD', address: 'X5' },
@@ -626,9 +885,10 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r06-0006',
               number: '0006',
-              comment: 'Green Run Stack Beacon (Y4) & Overload Fault Beacon (Y3)',
+              comment: 'Drive Conveyor VFD Speed Reference (MOV K3000 -> D10) & Green Beacon (Y4)',
               chain: [
                 { id: 'n06-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n06-mov-v', kind: 'instruction', opcode: 'MOV', address: 'K3000', operand2: 'D10' },
                 { id: 'n06-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
               ],
             },
@@ -724,15 +984,25 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r07-0004',
               number: '0004',
-              comment: 'Green Run Stack Beacon (Y4) While Conveyor Drive Active',
+              comment: 'Count Exiting Dosed Totes (LDP X6 -> CTU C0 K10) & Reset on Stop (LDI X1)',
               chain: [
-                { id: 'n07-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n07-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+                { id: 'n07-x6-c', kind: 'instruction', opcode: 'LDP', address: 'X6' },
+                { id: 'n07-c0-c', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K10' },
               ],
             },
             {
               id: 'r07-0005',
               number: '0005',
+              comment: 'Write Conveyor Speed Reference (MOV K3000 -> D10) & Green Run Beacon (Y4)',
+              chain: [
+                { id: 'n07-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n07-mov-v', kind: 'instruction', opcode: 'MOV', address: 'K3000', operand2: 'D10' },
+                { id: 'n07-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+              ],
+            },
+            {
+              id: 'r07-0006',
+              number: '0006',
               comment: 'Thermal Overload Alarm Output (Y3)',
               chain: [
                 { id: 'n07-x5-flt', kind: 'instruction', opcode: 'LD', address: 'X5' },
@@ -863,6 +1133,15 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r09-0006',
               number: '0006',
+              comment: 'Count Exiting Totes (LDP X6 -> CTU C0 K10)',
+              chain: [
+                { id: 'n09-x6-c', kind: 'instruction', opcode: 'LDP', address: 'X6' },
+                { id: 'n09-c0-c', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K10' },
+              ],
+            },
+            {
+              id: 'r09-0007',
+              number: '0007',
               comment: 'Green Run Stack Beacon (Y4)',
               chain: [
                 { id: 'n09-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
@@ -870,8 +1149,8 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               ],
             },
             {
-              id: 'r09-0007',
-              number: '0007',
+              id: 'r09-0008',
+              number: '0008',
               comment: 'Thermal Overload Fault Alarm Beacon (Y3)',
               chain: [
                 { id: 'n09-x5-flt', kind: 'instruction', opcode: 'LD', address: 'X5' },
@@ -986,9 +1265,10 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r10b-0005',
               number: '0005',
-              comment: 'Line Running Green Beacon (Y4)',
+              comment: 'Command Bottling VFD Speed (MOV K3200 -> D10) & Line Running Beacon (Y4)',
               chain: [
                 { id: 'n10b-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n10b-mov-v', kind: 'instruction', opcode: 'MOV', address: 'K3200', operand2: 'D10' },
                 { id: 'n10b-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
               ],
             },
@@ -1039,6 +1319,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
         { address: 'M0', tagName: 'Auto_Run', description: 'Cell Automatic Cycle Active', dataType: 'BIT' },
         { address: 'M1', tagName: 'Step_Grip', description: 'Step 1: Z-Grip Part at Infeed', dataType: 'BIT' },
         { address: 'M2', tagName: 'Step_Carry', description: 'Step 2: X-Traverse to Pallet', dataType: 'BIT' },
+        { address: 'D10', tagName: 'Belt_Hz', description: 'Infeed Belt VFD Frequency', pinBinding: 'VFD_Speed_Reference', dataType: 'WORD' },
         { address: 'C0', tagName: 'Pallet_Cnt', description: 'Crates Placed onto Pallet', dataType: 'COUNTER' },
       ],
       customInstructions: [],
@@ -1070,10 +1351,11 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r11-0001',
               number: '0001',
-              comment: 'Run Infeed Belt (Y0) While Auto Active & Shuttle Not Carrying',
+              comment: 'Run Infeed Belt (Y0) & Set Belt VFD Reference (D10=K3200) While Not Carrying',
               chain: [
                 { id: 'n11-m0-b', kind: 'instruction', opcode: 'LD', address: 'M0' },
                 { id: 'n11-m2-ni', kind: 'instruction', opcode: 'LDI', address: 'M2' },
+                { id: 'n11-mov-v', kind: 'instruction', opcode: 'MOV', address: 'K3200', operand2: 'D10' },
                 { id: 'n11-y0', kind: 'instruction', opcode: 'OUT', address: 'Y0' },
               ],
             },
@@ -1241,18 +1523,20 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r12-0003',
               number: '0003',
-              comment: 'Count Finished Stamped Parts at Chute Sensor (X6 -> CTU C0 K20)',
+              comment: 'Count Stamped Parts (X6 -> CTU C0 K20) & Track Index Steps in D34',
               chain: [
                 { id: 'n12-x6', kind: 'instruction', opcode: 'LDP', address: 'X6' },
                 { id: 'n12-c0', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K20' },
+                { id: 'n12-inc', kind: 'instruction', opcode: 'INC', address: 'D34' },
               ],
             },
             {
               id: 'r12-0004',
               number: '0004',
-              comment: 'Cell Green Running Beacon (Y4)',
+              comment: 'Command Rotary Index Velocity (MOV K3000 -> D10) & Green Beacon (Y4)',
               chain: [
                 { id: 'n12-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n12-mov-v', kind: 'instruction', opcode: 'MOV', address: 'K3000', operand2: 'D10' },
                 { id: 'n12-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
               ],
             },
@@ -1361,15 +1645,25 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r13-0005',
               number: '0005',
-              comment: 'Green Run Stack Beacon (Y4)',
+              comment: 'Count Tracked Totes at Exit Photoeye (LDP X6 -> CTU C0 K12)',
               chain: [
-                { id: 'n13-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
-                { id: 'n13-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+                { id: 'n13-x6', kind: 'instruction', opcode: 'LDP', address: 'X6' },
+                { id: 'n13-c0', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K12' },
               ],
             },
             {
               id: 'r13-0006',
               number: '0006',
+              comment: 'Set Tracking Conveyor VFD Speed (MOV K3000 -> D10) & Green Beacon (Y4)',
+              chain: [
+                { id: 'n13-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n13-mov-v', kind: 'instruction', opcode: 'MOV', address: 'K3000', operand2: 'D10' },
+                { id: 'n13-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
+              ],
+            },
+            {
+              id: 'r13-0007',
+              number: '0007',
               comment: 'Thermal Overload Fault Alarm Beacon (Y3)',
               chain: [
                 { id: 'n13-x5-flt', kind: 'instruction', opcode: 'LD', address: 'X5' },
@@ -1412,6 +1706,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
         { address: 'Y3', tagName: 'Fault_Beacon', description: 'Alarm Red Beacon', pinBinding: 'Alarm_Stack_Red', dataType: 'BIT' },
         { address: 'Y4', tagName: 'Run_Green', description: 'Line Running Green Light', pinBinding: 'Run_Stack_Green', dataType: 'BIT' },
         { address: 'M50', tagName: 'Batch_Goal_OK', description: 'Net Yield Goal (>=12) Flag', dataType: 'BIT' },
+        { address: 'D10', tagName: 'VFD_Speed', description: 'High-Speed Bottling Frequency', pinBinding: 'VFD_Speed_Reference', dataType: 'WORD' },
         { address: 'T2', tagName: 'Fill_10ms', description: '10ms Precision Delay Timer', dataType: 'TIMER' },
         { address: 'C2', tagName: 'Net_Yield', description: 'Up/Down Net Good Bottles', dataType: 'COUNTER' },
       ],
@@ -1484,9 +1779,10 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r14-0005',
               number: '0005',
-              comment: 'Line Running Green Stack Beacon (Y4)',
+              comment: 'High-Speed 42.0 Hz Reference (MOV K4200 -> D10) & Line Green Beacon (Y4)',
               chain: [
                 { id: 'n14-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n14-mov-v', kind: 'instruction', opcode: 'MOV', address: 'K4200', operand2: 'D10' },
                 { id: 'n14-y4', kind: 'instruction', opcode: 'OUT', address: 'Y4' },
               ],
             },
@@ -1584,9 +1880,10 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r15-0003',
               number: '0003',
-              comment: 'Run Overhead Impeller Agitator (Y1) When Level Exceeds 20% Safe Depth',
+              comment: 'Run Overhead Impeller Agitator (Y1) When Not Low-Level (LDI X2) & Depth > 20%',
               chain: [
                 { id: 'n15-y0-a', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n15-x2-ni', kind: 'instruction', opcode: 'LDI', address: 'X2' },
                 { id: 'n15-gt-20', kind: 'instruction', opcode: 'LD_GT', address: 'D20', preset: 'K20' },
                 { id: 'n15-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
               ],
@@ -1651,6 +1948,7 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
         { address: 'M0', tagName: 'Zone_Safe', description: 'Master Control Zone Active Bit', dataType: 'BIT' },
         { address: 'M1', tagName: 'Auto_Latch', description: 'Rotary Servo Auto Latch', dataType: 'BIT' },
         { address: 'M2', tagName: 'Homing_Pulse', description: 'Zero Home Return Active', dataType: 'BIT' },
+        { address: 'C0', tagName: 'Stamped_Qty', description: 'Stamped Parts Counter', dataType: 'COUNTER' },
       ]),
       customInstructions: [],
       programBlocks: [
@@ -1689,9 +1987,10 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r16-0002',
               number: '0002',
-              comment: 'Absolute Servo Positioning (DRVA K30000 -> Y0 / D34) While Auto Latched',
+              comment: 'Absolute Servo Positioning (DRVA K30000 -> Y0 / D34) & Velocity (MOV K3600 -> D10)',
               chain: [
                 { id: 'n16-m1-d', kind: 'instruction', opcode: 'LD', address: 'M1' },
+                { id: 'n16-mov-v', kind: 'instruction', opcode: 'MOV', address: 'K3600', operand2: 'D10' },
                 { id: 'n16-drva', kind: 'instruction', opcode: 'DRVA', address: 'K30000', operand2: 'Y0', operand3: 'D34' },
               ],
             },
@@ -1720,6 +2019,15 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r16-0005',
               number: '0005',
+              comment: 'Count Finished Ejected Parts (LDP X6 -> CTU C0 K10)',
+              chain: [
+                { id: 'n16-x6-c', kind: 'instruction', opcode: 'LDP', address: 'X6' },
+                { id: 'n16-c0-c', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K10' },
+              ],
+            },
+            {
+              id: 'r16-0006',
+              number: '0006',
               comment: 'Zero Home Return (ZRN) When Stop PB Pressed (LDI X1 -> M2 / D34)',
               chain: [
                 { id: 'n16-x1', kind: 'instruction', opcode: 'LDI', address: 'X1' },
@@ -1727,8 +2035,8 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               ],
             },
             {
-              id: 'r16-0006',
-              number: '0006',
+              id: 'r16-0007',
+              number: '0007',
               comment: 'Cell Green Running Beacon (Y4) While Servo Auto Active',
               chain: [
                 { id: 'n16-m1-g', kind: 'instruction', opcode: 'LD', address: 'M1' },
@@ -1873,9 +2181,10 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r17-0006',
               number: '0006',
-              comment: 'Agitator Impeller Active Above 20% Level (Y1)',
+              comment: 'Agitator Impeller Active When Not Low-Level (LDI X2) & Filtered Level > 20%',
               chain: [
                 { id: 'n17-y0-ag', kind: 'instruction', opcode: 'LD', address: 'Y0' },
+                { id: 'n17-x2-ni', kind: 'instruction', opcode: 'LDI', address: 'X2' },
                 { id: 'n17-gt-ag', kind: 'instruction', opcode: 'LD_GT', address: 'D52', preset: 'K20' },
                 { id: 'n17-y1', kind: 'instruction', opcode: 'OUT', address: 'Y1' },
               ],
@@ -2211,6 +2520,15 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
             {
               id: 'r19-0008',
               number: '0008',
+              comment: 'Count Good Exiting Totes (LDP X6 -> CTU C0 K10)',
+              chain: [
+                { id: 'n19-x6-c', kind: 'instruction', opcode: 'LDP', address: 'X6' },
+                { id: 'n19-c0-c', kind: 'instruction', opcode: 'CTU', address: 'C0', preset: 'K10' },
+              ],
+            },
+            {
+              id: 'r19-0009',
+              number: '0009',
               comment: 'Green Run Stack Beacon (Y4)',
               chain: [
                 { id: 'n19-y0-g', kind: 'instruction', opcode: 'LD', address: 'Y0' },
@@ -2218,8 +2536,8 @@ export const PRESET_PROJECTS: PresetProjectSpec[] = [
               ],
             },
             {
-              id: 'r19-0009',
-              number: '0009',
+              id: 'r19-0010',
+              number: '0010',
               comment: 'Stack Red Fault Lamp on Jam (M3) or Thermal Overload (X5)',
               chain: [
                 {
