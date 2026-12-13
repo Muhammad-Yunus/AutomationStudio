@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { and, desc, eq, gt } from 'drizzle-orm';
 import { createServer as createViteServer } from 'vite';
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { db } from './src/db/index.ts';
 import { customPlcProfiles, projects, sessions, users } from './src/db/schema.ts';
 import { INSTRUCTION_LIBRARY } from './src/engine/instructionRegistry.ts';
@@ -517,9 +517,11 @@ Rules when proposing workspace changes ("applyAction"):
    - If you include Thermal Overload (thermal_overload / Motor_M1_OL_Fault, 0=Healthy, 1=Trip): use NC contact (LDI/ANI) on motor rungs and NO contact (LD -> OUT fault) on alarm rungs.
    - For a simple NO Pushbutton (pushbutton_no, 0=Idle, 1=Pressed) lighting a Pilot Lamp: use LD X0 -> OUT Y0 (momentary) or 3-wire parallel OR seal-in if latching with Stop is requested.
    - Never leave empty rungs, double-coil conflicts on the same OUT address, or invalid FX5U octal pins (no X8/X9/Y8/Y9!).
-4. Each rung's "chain" is an array of items: kind="instruction" (opcode, address, optional preset, operand2, operand3) OR kind="parallel" (branches: array of instruction arrays).
-5. Ensure EVERY physical I/O pin (X*, Y*, D*) referenced in Ladder AND EVERY node in customFactoryScene.knowledgeGraph has a matching entry in "labels" where "address" matches plcAddress and "pinBinding" EXACTLY matches ioTag!
-6. Reply clearly in the same language as the user (Indonesian if asked in Indonesian, concise engineering style).`;
+4. Each rung's "chain" is an array of items:
+   - Series instruction item: {"kind":"instruction","opcode":"LD","address":"X0"} (use LD/LDI for first contact, AND/ANI for series contacts, OUT/SET/RST/TON/CTU etc. for output/coil). Omit "preset", "operand2", "operand3" unless the opcode uses them (e.g. TON preset="K20").
+   - Parallel OR branch item: {"kind":"parallel","branches":[[{"opcode":"LD","address":"X0"}],[{"opcode":"LD","address":"Y0"}]]}.
+5. Ensure EVERY physical I/O pin (X*, Y*, D*) referenced in Ladder AND EVERY node in customFactoryScene.knowledgeGraph has a matching entry in "labels" where "address" matches plcAddress and "pinBinding" EXACTLY matches ioTag! Internal bits/timers/counters (M*, T*, C*) can omit pinBinding.
+6. Reply clearly and concisely (2-5 sentences) in the same language as the user (Indonesian if asked in Indonesian). Keep all JSON IDs, descriptions, and rung comments concise and single-line — NEVER emit huge or repetitive text.`;
 
       const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [];
       for (const img of images.slice(0, 4)) {
@@ -533,15 +535,29 @@ Rules when proposing workspace changes ("applyAction"):
         }
       }
 
-      const contextText = `Current Active Workspace State:
-${JSON.stringify(workspaceContext).slice(0, 12000)}
+      const ctxLabels = Array.isArray(workspaceContext?.labels)
+        ? workspaceContext.labels
+            .slice(0, 24)
+            .map((l: Record<string, unknown>) => `${String(l?.address || '')}=${String(l?.tagName || '')}`)
+            .join(', ')
+        : '';
+      const ctxBlocks = Array.isArray(workspaceContext?.programBlocks)
+        ? workspaceContext.programBlocks
+            .slice(0, 3)
+            .map((b: Record<string, unknown>) => {
+              const rungs = Array.isArray(b?.rungs) ? b.rungs : [];
+              return `${String(b?.name || 'MAIN')}(${rungs.length} rungs)`;
+            })
+            .join(', ')
+        : '';
+      const contextText = `Current Active Workspace: project="${String(workspaceContext?.projectName || '')}", plc="${String(workspaceContext?.plcModelName || 'FX5U-32MR/ES')}", factory="${String(workspaceContext?.factoryExtensionId || '')}" (${String(workspaceContext?.activeFactoryName || '')}), blocks=[${ctxBlocks}], tags=[${ctxLabels}].
 
 User Request:
 ${message || 'Tolong analisa gambar lampiran ini dan berikan saran atau perbaikan engineering.'}`;
 
       parts.push({ text: contextText });
 
-      const leafInstructionSchema = {
+      const branchLeafSchema = {
         type: Type.OBJECT,
         properties: {
           opcode: { type: Type.STRING },
@@ -554,33 +570,43 @@ ${message || 'Tolong analisa gambar lampiran ini dan berikan saran atau perbaika
         required: ['opcode', 'address'],
       };
 
-      const chainItemSchema = {
+      const seriesInstructionSchema = {
         type: Type.OBJECT,
         properties: {
-          kind: { type: Type.STRING, description: '"instruction" or "parallel"' },
+          kind: { type: Type.STRING, enum: ['instruction'] },
           opcode: { type: Type.STRING },
           address: { type: Type.STRING },
           preset: { type: Type.STRING },
           operand2: { type: Type.STRING },
           operand3: { type: Type.STRING },
           comment: { type: Type.STRING },
+        },
+        required: ['kind', 'opcode', 'address'],
+      };
+
+      const parallelBranchSchema = {
+        type: Type.OBJECT,
+        properties: {
+          kind: { type: Type.STRING, enum: ['parallel'] },
           branches: {
             type: Type.ARRAY,
             items: {
               type: Type.ARRAY,
-              items: leafInstructionSchema,
+              items: branchLeafSchema,
             },
           },
         },
-        required: ['kind'],
+        required: ['kind', 'branches'],
       };
+
+      const componentEnum = Object.keys(FACTORY_COMPONENT_CATALOG);
 
       const copilotResponseSchema = {
         type: Type.OBJECT,
         properties: {
           reply: {
             type: Type.STRING,
-            description: 'Clear engineering explanation and walkthrough for the user.',
+            description: 'Concise engineering explanation (2-5 sentences) for the user.',
           },
           applyAction: {
             type: Type.OBJECT,
@@ -599,16 +625,22 @@ ${message || 'Tolong analisa gambar lampiran ini dan berikan saran atau perbaika
                   description: { type: Type.STRING },
                   environmentMode: {
                     type: Type.STRING,
-                    description: 'discrete_panel | motor_bench | conveyor_line | process_cell',
+                    enum: ['discrete_panel', 'motor_bench', 'conveyor_line', 'process_cell'],
                   },
-                  workpieceType: { type: Type.STRING },
+                  workpieceType: {
+                    type: Type.STRING,
+                    enum: ['tote', 'bottle', 'crate'],
+                  },
                   conveyorLength: { type: Type.NUMBER },
                   stations: {
                     type: Type.ARRAY,
                     items: {
                       type: Type.OBJECT,
                       properties: {
-                        type: { type: Type.STRING },
+                        type: {
+                          type: Type.STRING,
+                          enum: ['dosing_tank', 'fill_head', 'reject_pusher', 'vision_camera', 'stamping_press'],
+                        },
                         xOffset: { type: Type.NUMBER },
                         label: { type: Type.STRING },
                       },
@@ -619,18 +651,21 @@ ${message || 'Tolong analisa gambar lampiran ini dan berikan saran atau perbaika
                     type: Type.OBJECT,
                     nullable: true,
                     properties: {
-                      environmentMode: { type: Type.STRING },
+                      environmentMode: {
+                        type: Type.STRING,
+                        enum: ['discrete_panel', 'motor_bench', 'conveyor_line', 'process_cell'],
+                      },
                       nodes: {
                         type: Type.ARRAY,
                         items: {
                           type: Type.OBJECT,
                           properties: {
                             id: { type: Type.STRING },
-                            componentType: { type: Type.STRING },
+                            componentType: { type: Type.STRING, enum: componentEnum },
                             label: { type: Type.STRING },
                             ioTag: { type: Type.STRING },
                             plcAddress: { type: Type.STRING },
-                            color: { type: Type.STRING },
+                            color: { type: Type.STRING, enum: ['green', 'red', 'amber', 'blue', 'white', 'slate'] },
                             normallyClosed: { type: Type.BOOLEAN },
                             xOffset: { type: Type.NUMBER },
                             zOffset: { type: Type.NUMBER },
@@ -645,7 +680,10 @@ ${message || 'Tolong analisa gambar lampiran ini dan berikan saran atau perbaika
                           properties: {
                             fromNodeId: { type: Type.STRING },
                             toNodeId: { type: Type.STRING },
-                            relation: { type: Type.STRING },
+                            relation: {
+                              type: Type.STRING,
+                              enum: ['INPUT_TO_PLC', 'PLC_DRIVES_ACTUATOR', 'INTERLOCKS', 'SENSES_PROCESS', 'DRIVES_REG'],
+                            },
                             plcAddress: { type: Type.STRING },
                             description: { type: Type.STRING },
                           },
@@ -667,9 +705,9 @@ ${message || 'Tolong analisa gambar lampiran ini dan berikan saran atau perbaika
                     tagName: { type: Type.STRING },
                     description: { type: Type.STRING },
                     pinBinding: { type: Type.STRING },
-                    dataType: { type: Type.STRING },
+                    dataType: { type: Type.STRING, enum: ['BIT', 'WORD', 'TIMER', 'COUNTER'] },
                   },
-                  required: ['address', 'tagName', 'description', 'pinBinding', 'dataType'],
+                  required: ['address', 'tagName', 'description', 'dataType'],
                 },
               },
               programBlocks: {
@@ -687,7 +725,7 @@ ${message || 'Tolong analisa gambar lampiran ini dan berikan saran atau perbaika
                           comment: { type: Type.STRING },
                           chain: {
                             type: Type.ARRAY,
-                            items: chainItemSchema,
+                            items: { anyOf: [seriesInstructionSchema, parallelBranchSchema] },
                           },
                         },
                         required: ['number', 'comment', 'chain'],
@@ -698,6 +736,7 @@ ${message || 'Tolong analisa gambar lampiran ini dan berikan saran atau perbaika
                 },
               },
             },
+            required: ['summary', 'projectName', 'factoryExtensionId', 'customFactoryScene', 'labels', 'programBlocks'],
           },
         },
         required: ['reply'],
@@ -788,6 +827,62 @@ ${message || 'Tolong analisa gambar lampiran ini dan berikan saran atau perbaika
         };
       };
 
+      type CopilotJsonPayload = {
+        reply: string;
+        applyAction?: Record<string, unknown> | null;
+      };
+
+      const parseCopilotJson = (raw: string): CopilotJsonPayload | null => {
+        const cleaned = raw
+          .trim()
+          .replace(/^```(?:json)?\s*/i, '')
+          .replace(/\s*```$/i, '')
+          .trim();
+        if (!cleaned) return null;
+        try {
+          const obj = JSON.parse(cleaned) as CopilotJsonPayload;
+          return obj && typeof obj === 'object' ? obj : null;
+        } catch {
+          // Attempt balanced top-level JSON object extraction if trailing chars exist
+          const start = cleaned.indexOf('{');
+          if (start >= 0) {
+            let depth = 0;
+            let inStr = false;
+            let esc = false;
+            for (let i = start; i < cleaned.length; i++) {
+              const ch = cleaned[i];
+              if (esc) {
+                esc = false;
+                continue;
+              }
+              if (ch === '\\' && inStr) {
+                esc = true;
+                continue;
+              }
+              if (ch === '"') {
+                inStr = !inStr;
+                continue;
+              }
+              if (!inStr) {
+                if (ch === '{') depth++;
+                else if (ch === '}') {
+                  depth--;
+                  if (depth === 0) {
+                    try {
+                      const sub = JSON.parse(cleaned.slice(start, i + 1)) as CopilotJsonPayload;
+                      return sub && typeof sub === 'object' ? sub : null;
+                    } catch {
+                      break;
+                    }
+                  }
+                }
+              }
+            }
+          }
+          return null;
+        }
+      };
+
       const response = await aiClient.models.generateContent({
         model: 'gemini-4-hydrogen',
         contents: { parts },
@@ -795,6 +890,7 @@ ${message || 'Tolong analisa gambar lampiran ini dan berikan saran atau perbaika
           systemInstruction,
           responseMimeType: 'application/json',
           responseSchema: copilotResponseSchema,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         },
       });
 
@@ -804,10 +900,38 @@ ${message || 'Tolong analisa gambar lampiran ini dan berikan saran atau perbaika
         return;
       }
 
-      let parsed = JSON.parse(rawText) as {
-        reply: string;
-        applyAction?: Record<string, unknown> | null;
-      };
+      let parsed = parseCopilotJson(rawText);
+      if (!parsed) {
+        console.warn(
+          'Copilot primary JSON parse failed (length=%d, finishReason=%s). Retrying compact JSON...',
+          rawText.length,
+          response.candidates?.[0]?.finishReason
+        );
+        const compactParts = [
+          ...parts.slice(0, -1),
+          {
+            text: `User Request: ${message || 'Analisa lampiran gambar ini.'}\n\nIMPORTANT: Produce a COMPACT, valid JSON response strictly matching the schema. Keep reply under 400 characters and keep rungs/nodes/edges minimal.`,
+          },
+        ];
+        const retryRes = await aiClient.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: { parts: compactParts },
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: copilotResponseSchema,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        });
+        const retryText = (retryRes.text ?? '').trim();
+        parsed = parseCopilotJson(retryText);
+        if (!parsed) {
+          res.status(502).json({
+            error: 'Respons JSON Copilot terpotong atau tidak valid. Silakan coba kirim ulang dengan prompt lebih spesifik.',
+          });
+          return;
+        }
+      }
 
       const builtinMeta = builtinPlants.map((p) => ({ id: p.id, name: p.name, ioTags: p.ioTags }));
       let validationReport = validateCopilotProposal({
@@ -827,10 +951,10 @@ ${message || 'Tolong analisa gambar lampiran ini dan berikan saran atau perbaika
 ${errorList}
 
 Original User Request: ${message}
-Previous JSON Output:
-${JSON.stringify(parsed)}
+Previous JSON Output (compact):
+${JSON.stringify(parsed).slice(0, 8000)}
 
-Fix ALL validation errors above across Ladder rungs, FX5U-32MR/ES pin labels/pinBinding, and customFactoryScene.knowledgeGraph (preserving environmentMode, exact nodes requested, and exact ioTag/plcAddress parity). Return the complete corrected JSON.`;
+Fix ALL validation errors above across Ladder rungs, FX5U-32MR/ES pin labels/pinBinding, and customFactoryScene.knowledgeGraph (preserving environmentMode, exact nodes requested, and exact ioTag/plcAddress parity). Return a compact corrected JSON.`;
 
         try {
           const repairRes = await aiClient.models.generateContent({
@@ -840,14 +964,12 @@ Fix ALL validation errors above across Ladder rungs, FX5U-32MR/ES pin labels/pin
               systemInstruction,
               responseMimeType: 'application/json',
               responseSchema: copilotResponseSchema,
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             },
           });
           const repairText = (repairRes.text ?? '').trim();
-          if (repairText) {
-            const repairedParsed = JSON.parse(repairText) as {
-              reply: string;
-              applyAction?: Record<string, unknown> | null;
-            };
+          const repairedParsed = repairText ? parseCopilotJson(repairText) : null;
+          if (repairedParsed) {
             const repairedReport = validateCopilotProposal({
               proposal: toNormalizedProposal(repairedParsed.applyAction),
               userMessage: message,
@@ -869,6 +991,7 @@ Fix ALL validation errors above across Ladder rungs, FX5U-32MR/ES pin labels/pin
 
       res.json({
         ...parsed,
+        reply: String(parsed.reply || 'Konfigurasi selesai disiapkan.'),
         validationReport,
       });
     } catch (err: unknown) {

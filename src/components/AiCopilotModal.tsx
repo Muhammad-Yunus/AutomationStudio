@@ -277,9 +277,15 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({
         }),
       });
 
-      const data = await res.json();
+      const rawBody = await res.text();
+      let data: Record<string, unknown> = {};
+      try {
+        data = rawBody ? (JSON.parse(rawBody) as Record<string, unknown>) : {};
+      } catch {
+        throw new Error(`HTTP ${res.status}: Respons server tidak valid.`);
+      }
       if (!res.ok) {
-        throw new Error(data.error || `HTTP ${res.status}`);
+        throw new Error(String(data.error || `HTTP ${res.status}`));
       }
 
       const proposal = data.applyAction

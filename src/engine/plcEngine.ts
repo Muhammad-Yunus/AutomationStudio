@@ -138,7 +138,7 @@ export function verifyLadderProgram(
         item.branches.forEach((branch) => visitChain(branch, blockName, rungNum));
       } else {
         totalSteps++;
-        const addr = item.address.trim().toUpperCase();
+        const addr = String(item.address || '').trim().toUpperCase();
         const needsAddressCheck = ![
           'INV',
           'MEP',
