@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/automation-studio-icon.svg" alt="Automation Studio Icon" width="76" height="76" />
+
 # Automation Studio
 
 **Industrial IEC 61131-3 & MELSEC iQ-F Ladder IDE, Interactive 3D Mitsubishi FX5U-32MR/ES PLC Twin, and Modular 3D Factory I/O Simulation Environment**
@@ -85,6 +87,7 @@
 ```text
 automation-studio/
 ├── docs/                                # Documentation screenshots & visual assets
+│   ├── automation-studio-icon.svg       # Official Automation Studio emblem icon
 │   ├── Screenshot_2026-12-13_133634.png # Main IDE workspace screenshot
 │   ├── Screenshot_2026-12-13_133804.png # Gantry Pick & Place 3D cell
 │   ├── Screenshot_2026-12-13_133828.png # Bottling & Cap Inspection 3D line
