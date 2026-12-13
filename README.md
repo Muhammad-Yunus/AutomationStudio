@@ -26,9 +26,10 @@
 
 - **Real Cyclic PLC Scan Engine (`src/engine/plcEngine.ts`)**: Deterministic execution of **97 IEC 61131-3 & FX5U instructions** across Contacts & Special Relays (`SM400`/`SM402`/`SM412`), Coils & Master Control (`MC`/`MCR`/`ZRST`), Timers/Counters/32-bit HSC (`TON`, `TONH`, `TONR`, `TOF`, `TP`, `CTU`, `CTD`, `CTUD`, `DHSC`), 16/32-bit Math & Compares (`ADD`..`LIMIT`, `MEAN`, `SUM`, `CMP`, `ZCP`), Shift/Rotate/Data (`MOV`, `DMOV`, `BMOV`, `FMOV`, `SFTL`, `SFTR`, `WSFR`, `BCD`, `BIN`, `DECO`, `ENCO`), and FX5U Analog/Motion/Comms (`SCL`, `SCL2`, `RAMP`, `PID`, `RD3A`, `WR3A`, `SPD`, `PLSY`, `PLSR`, `DRVI`, `DRVA`, `ZRN`, `PWM`, `ADPRW`, `IVCK`, `IVDR`, `SPSOCSND`, `SPSOCRCV`, `CCLINK`).
 - **Accurate 3D Mitsubishi FX5U-32MR/ES Digital Twin (`src/plc3d/PlcFx5uBuilder.ts`)**: Exact `150 × 90 × 83 mm` proportions, physical two-tier staggered terminal blocks (`⏚, S/S, 0V, X0..16, L, N, 24V, 1..17` Rear IN and `Y0..16, COM0..COM3, 1..17` Front OUT), interactive screw terminals for bit toggling/inspection, and live indicator LEDs.
-- **Modular 3D Factory I/O Extensions (`src/factory/`)**: Plug-and-play industrial plants—including *Sorting & Dosing Plant 3D*, *Bottling & Cap Inspection Line 3D*, *Gantry Pick & Place Palletizer 3D*, and *PID Reactor & Process Tank 3D*—complete with bidirectional Factory I/O tag map JSON import/export.
+- **Modular 3D Factory I/O Extensions (`src/factory/`)**: Six built-in industrial plants—*Control Bench & 3-Phase Motor Rig*, *Sorting & Dosing Plant 3D*, *Bottling & Cap Inspection Line 3D*, *Gantry Pick & Place Palletizer 3D*, *PID Reactor & Process Tank 3D*, and *Rotary Index & Stamping Press 3D*—plus dynamic Knowledge Graph 3D scene synthesis and bidirectional Factory I/O JSON import/export.
+- **Multimodal Automation AI Copilot (`src/components/AiCopilotModal.tsx` & `server.ts`)**: Generates executable FX5U ladder logic, octal pin assignments, and custom 3D Factory I/O Knowledge Graph layouts (including discrete pushbuttons/lamps, motor benches, and conveyor lines) from text prompts or live IDE screen captures, verified by a 3-layer engineering validator (`src/engine/copilotValidator.ts`).
 - **Extensible Hardware & Custom Blocks**: Switch seamlessly between `FX5U-32MR/ES`, `FX5U-64MR/ES`, `Siemens S7-1200 CPU 1214C`, or user-defined custom PLC hardware profiles & custom ladder function blocks.
-- **Workspace Hub & SQLite Persistence**: Includes **10 pre-engineered factory preset projects** (Basic → Intermediate → Advanced) plus authenticated project storage backed by SQLite + Drizzle ORM.
+- **Workspace Hub & SQLite Persistence**: Includes **20 pre-engineered factory preset projects** (Basic → Intermediate → Advanced) plus authenticated project storage backed by SQLite + Drizzle ORM.
 
 ---
 
@@ -64,10 +65,18 @@
     <td width="50%" align="center">
       <img src="docs/Screenshot_2026-12-13_132746.png" alt="Project Workspace Hub and Factory Presets" width="100%" />
       <br />
-      <sub><strong>Project Workspace Hub</strong> — SQLite cloud saves &amp; 10 pre-engineered FX5U factory templates</sub>
+      <sub><strong>Project Workspace Hub</strong> — SQLite cloud saves &amp; 20 pre-engineered FX5U factory templates</sub>
     </td>
   </tr>
 </table>
+
+### Multimodal Automation AI Copilot — Ladder, FX5U Pins & 3D Knowledge Graph Synthesis
+
+<p align="center">
+  <img src="docs/AI_Copilot_Lamp_OnOff_Demo.png" alt="Automation AI Copilot 3D Panel and 3-Wire Latching Ladder Demo" width="100%" />
+  <br />
+  <sub><strong>AI Copilot End-to-End Generation</strong> — Natural-language prompt producing a validated 3-wire Start/Stop latching ladder, live FX5U-32MR/ES terminal mapping, and interactive 3D discrete pushbutton/pilot-lamp console</sub>
+</p>
 
 ---
 
@@ -80,45 +89,54 @@ automation-studio/
 │   ├── Screenshot_2026-12-13_133804.png # Gantry Pick & Place 3D cell
 │   ├── Screenshot_2026-12-13_133828.png # Bottling & Cap Inspection 3D line
 │   ├── Screenshot_2026-12-13_133716.png # PID Reactor & Process Tank 3D
-│   └── Screenshot_2026-12-13_132746.png # Workspace Hub & 10 Factory Presets
+│   ├── Screenshot_2026-12-13_132746.png # Workspace Hub & 20 Factory Presets
+│   └── AI_Copilot_Lamp_OnOff_Demo.png   # AI Copilot 3D Panel & 3-Wire Ladder demo
 ├── public/
 │   └── favicon.svg                      # Two-color Automation Studio brand icon
 ├── src/
 │   ├── components/
+│   │   ├── AiCopilotModal.tsx           # Multimodal AI Copilot chat, capture & proposal apply UI
 │   │   ├── AuthProjectModal.tsx         # Engineer authentication & SQLite save/load modal
 │   │   ├── AutomationStudioLogo.tsx     # Minimal 2-color SVG brand mark
 │   │   ├── CustomBuilderModal.tsx       # Custom PLC profile & custom ladder block creator
-│   │   ├── Factory3DViewport.tsx        # Three.js host viewport for modular plant extensions
+│   │   ├── Factory3DViewport.tsx        # Three.js viewport + direct 3D pushbutton raycasting
 │   │   ├── InspectorSidebar.tsx         # Device inspector, operand editor & Factory I/O tag map
 │   │   ├── LadderCanvas.tsx             # Precision GX Works3 / IEC 61131-3 Ladder canvas
 │   │   ├── Plc3DViewport.tsx            # Interactive Three.js viewport & camera presets for PLC
-│   │   └── WorkspaceHub.tsx             # Project Hub landing view + 10 preset templates
+│   │   └── WorkspaceHub.tsx             # Project Hub landing view + 20 preset templates
 │   ├── db/
 │   │   ├── index.ts                     # better-sqlite3 + Drizzle ORM initialization
 │   │   └── schema.ts                    # SQLite tables: users, sessions, projects, custom_plc_profiles
 │   ├── engine/
+│   │   ├── copilotValidator.ts          # 3-layer Copilot verifier (Ladder, FX5U Pins, 3D Graph)
 │   │   ├── defaultProject.ts            # Default Sorting & Dosing FX5U project factory
 │   │   ├── instructionRegistry.ts       # 97 IEC / FX5U instruction definitions & toolbox metadata
 │   │   ├── ladderTypes.ts               # Core AST, opcode, diagnostic & runtime snapshot types
 │   │   ├── plcEngine.ts                 # Compiler verifier & cyclic PLC scan engine
 │   │   ├── plcProfiles.ts               # Modular PLC profiles (FX5U-32MR/ES, 64MR/ES, S7-1214C)
-│   │   └── presetProjects.ts            # 10 Basic → Advanced factory automation preset projects
+│   │   └── presetProjects.ts            # 20 Basic → Advanced factory automation preset projects
 │   ├── factory/
 │   │   ├── bottlingLinePlant.ts         # Bottling & Cap Inspection 3D plant extension
+│   │   ├── controlBenchPlant.ts         # Control Bench & 3-Phase Motor Rig 3D plant extension
+│   │   ├── customSceneFactory.ts        # Dynamic Knowledge Graph 3D panel & plant synthesizer
+│   │   ├── factoryKnowledgeGraph.ts     # Component catalog, I/O tag derivation & graph normalizer
 │   │   ├── factoryRegistry.ts           # Modular Factory I/O plant extension registry
 │   │   ├── factoryTypes.ts              # Shared FactoryPlantExtension & I/O contract interfaces
 │   │   ├── pickPlacePlant.ts            # Gantry Pick & Place Palletizer 3D plant extension
 │   │   ├── processTankPlant.ts          # PID Reactor & Process Tank 3D plant extension
+│   │   ├── rotaryIndexPlant.ts          # Rotary Index & Stamping Press 3D plant extension
 │   │   └── sortingDosingPlant.ts        # Sorting & Dosing Conveyor 3D plant extension
 │   ├── plc3d/
 │   │   └── PlcFx5uBuilder.ts            # Parametric 3D hardware twin & staggered terminal builder
+│   ├── utils/
+│   │   └── screenCapture.ts             # Ladder PNG & 3D viewport capture helpers for AI Copilot
 │   ├── App.tsx                          # IDE layout shell, scan loop & I/O tag orchestrator
 │   ├── index.css                        # Tailwind CSS v4 design tokens & precision grid theme
 │   └── main.tsx                         # React DOM entry point
 ├── drizzle.config.ts                    # Drizzle Kit SQLite schema configuration
 ├── index.html                           # HTML entry & metadata
 ├── package.json                         # Dependencies and build/runtime scripts
-├── server.ts                            # Express API (scrypt auth, projects CRUD) + Vite/dist host
+├── server.ts                            # Express API (auth, projects, Gemini Copilot) + Vite/dist host
 ├── tsconfig.json                        # TypeScript compiler configuration
 └── vite.config.ts                       # Vite bundler & Tailwind v4 plugin setup
 ```
@@ -130,7 +148,7 @@ automation-studio/
 ```mermaid
 flowchart LR
     subgraph UI["Frontend IDE (React 19 + TypeScript + Tailwind v4)"]
-        HUB["Workspace Hub\n10 Factory Presets"]
+        HUB["Workspace Hub\n20 Factory Presets"]
         LD["Ladder Editor\n97 Opcodes + Branching"]
         INSP["Inspector & Tag Map\nFactory I/O JSON"]
         PLC3D["Three.js PLC Twin\nFX5U-32MR/ES 2-Tier Pins"]
