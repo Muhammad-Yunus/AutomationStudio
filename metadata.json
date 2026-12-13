@@ -1,0 +1,6 @@
+{
+  "name": "Automation Studio",
+  "description": "Integrated IEC 61131-3 Ladder Logic IDE, 3D Mitsubishi FX5U-32MR/ES PLC Twin, and Modular 3D Factory I/O Simulation Environment.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
